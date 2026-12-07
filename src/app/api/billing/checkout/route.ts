@@ -2,11 +2,10 @@ import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { stripe, PLANS } from '@/lib/stripe';
+import { stripe, PLANS, TRIAL_DAYS } from '@/lib/stripe';
 import { checkRateLimit, RATE_LIMITS, rateLimitResponse } from '@/lib/rate-limit';
 import { billingCheckoutSchema, parseBody } from '@/lib/validation';
 import { getSiteUrl } from '@/lib/site';
-import { isMeteringConfigured } from '@/lib/metering';
 
 const existingBilling = () => NextResponse.json({
   error: 'You already have a subscription or payment in progress. Use Manage Billing to review it.',
@@ -30,17 +29,8 @@ export async function POST(request: NextRequest) {
     const parsed = parseBody(billingCheckoutSchema, await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: parsed.error }, { status: 400 });
     const plan = parsed.data.plan;
-    if (plan === 'pay_per_use' && !isMeteringConfigured()) {
-      return NextResponse.json({ error: 'Pay As You Go is temporarily unavailable while billing delivery is configured.' }, { status: 503 });
-    }
-    if (plan === 'pay_per_use') {
-      const scheduler = await admin.rpc('metering_scheduler_is_healthy');
-      if (scheduler.error || !scheduler.data) {
-        return NextResponse.json({ error: 'Pay As You Go is temporarily unavailable while billing delivery is verified.' }, { status: 503 });
-      }
-    }
     const config = PLANS[plan];
-    if (!config.stripePriceId) {
+    if (!config.selfServe || !config.stripePriceId) {
       return NextResponse.json({ error: 'This plan is not configured for checkout yet.' }, { status: 503 });
     }
     const { data: subscription, error: subscriptionError } = await admin
@@ -52,8 +42,7 @@ export async function POST(request: NextRequest) {
     if (subscription.stripe_subscription_id) return existingBilling();
 
     const price = await stripe.prices.retrieve(config.stripePriceId);
-    if (!price.active || !price.recurring
-      || (price.recurring.usage_type === 'metered') !== config.payPerUse) {
+    if (!price.active || !price.recurring || price.recurring.usage_type === 'metered') {
       throw new Error('Configured Stripe price does not match this plan billing model');
     }
 
@@ -114,6 +103,9 @@ export async function POST(request: NextRequest) {
       const current = await stripe.subscriptions.retrieve(id);
       if (!['canceled', 'incomplete_expired'].includes(current.status)) return existingBilling();
     }
+    // One free trial per company: only a customer that has never had a subscription.
+    const firstSubscription = existing.data.length === 0
+      && !(latest?.mode === 'subscription' && latest.status === 'complete');
     const previousSession = history.data[0]?.id || 'initial';
     // Concurrent requests seeing the same history use the same key (even for
     // different plans). Stripe rejects conflicting parameters instead of opening
@@ -125,7 +117,8 @@ export async function POST(request: NextRequest) {
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       mode: 'subscription',
-      line_items: [{ price: price.id, ...(price.recurring.usage_type === 'metered' ? {} : { quantity: 1 }) }],
+      line_items: [{ price: price.id, quantity: 1 }],
+      ...(firstSubscription ? { subscription_data: { trial_period_days: TRIAL_DAYS } } : {}),
       success_url: `${siteUrl}/settings/billing?success=true`,
       cancel_url: `${siteUrl}/settings/billing?canceled=true`,
       client_reference_id: profile.tenant_id,

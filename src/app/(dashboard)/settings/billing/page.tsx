@@ -4,63 +4,52 @@ import { Suspense, useEffect, useState } from 'react';
 import { useUser } from '@/hooks/useUser';
 import { useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Check, CreditCard, Zap, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import type { Subscription } from '@/types/billing';
 
+// Mirrors PLANS in lib/stripe.ts (kept separate so the Stripe SDK never enters the
+// browser bundle). Plans are tiered by team size; everything else is included.
+const ENTERPRISE_CONTACT = 'mailto:connor@bar9.ai?subject=ExteriorViz%20Enterprise';
 const PLANS = [
   {
-    key: 'pay_per_use' as const,
-    name: 'Pay As You Go',
-    price: 0,
-    priceLabel: '$0.75',
-    priceUnit: '/viz',
-    limit: -1,
-    popular: false,
-    features: ['No monthly fee', 'Unlimited visualizations', '1 user', 'High quality', 'Pay only for what you use'],
-  },
-  {
     key: 'starter' as const,
-    name: 'Starter',
-    price: 44,
-    priceLabel: '$44',
+    name: 'Solo',
+    priceLabel: '$49',
     priceUnit: '/mo',
-    limit: 100,
     popular: false,
-    features: ['100 visualizations/month', '3 team members', 'High quality', 'Email support'],
+    selfServe: true,
+    features: ['1 user', '200 visualizations/month', 'Roofing, siding, and both together', 'Share links and PDF proposals', 'Analytics'],
   },
   {
     key: 'pro' as const,
-    name: 'Pro',
-    price: 99,
-    priceLabel: '$99',
+    name: 'Team',
+    priceLabel: '$149',
     priceUnit: '/mo',
-    limit: 250,
     popular: true,
-    features: ['250 visualizations/month', '10 team members', 'High quality', 'Priority support', 'Gallery sharing', 'PDF proposals'],
+    selfServe: true,
+    features: ['Up to 5 users', '750 visualizations/month', 'Roofing, siding, and both together', 'Share links and PDF proposals', 'Analytics'],
   },
   {
     key: 'business' as const,
-    name: 'Business',
-    price: 299,
-    priceLabel: '$299',
+    name: 'Company',
+    priceLabel: '$349',
     priceUnit: '/mo',
-    limit: 1000,
     popular: false,
-    features: ['1,000 visualizations/month', 'Unlimited team members', 'High quality', 'Dedicated support', 'Gallery sharing', 'PDF proposals', 'Analytics dashboard'],
+    selfServe: true,
+    features: ['Up to 15 users', '2,000 visualizations/month', 'Roofing, siding, and both together', 'Share links and PDF proposals', 'Analytics'],
   },
   {
     key: 'business_pro' as const,
-    name: 'Business Pro',
-    price: 1199,
-    priceLabel: '$1,199',
-    priceUnit: '/mo',
-    limit: 5000,
+    name: 'Enterprise',
+    priceLabel: 'Custom',
+    priceUnit: '',
     popular: false,
-    features: ['5,000 visualizations/month', 'Unlimited team members', 'High quality', 'Dedicated support', 'Gallery sharing', 'PDF proposals', 'Analytics dashboard', 'White-label branding'],
+    selfServe: false,
+    features: ['Unlimited users', 'Custom visualization allowance', 'Everything in Company', 'White-label branding'],
   },
 ];
 
@@ -184,12 +173,13 @@ function BillingContent() {
 
   const { subscription, usage } = snapshot;
   const currentPlan = subscription?.plan || 'free';
-  const isPayPerUse = currentPlan === 'pay_per_use';
   const hasPaidSubscription = !!subscription?.stripe_subscription_id && currentPlan !== 'free';
   const activeStatus = !subscription || ['active', 'trialing'].includes(subscription.status);
   const visibleUsage = activeStatus ? usage : null;
   const usagePercent = visibleUsage && visibleUsage.limit > 0 ? Math.round((visibleUsage.used / visibleUsage.limit) * 100) : 0;
-  const currentPlanName = currentPlan === 'free' ? 'Free' : PLANS.find((plan) => plan.key === currentPlan)?.name || 'Unknown plan';
+  const hasPlan = currentPlan !== 'free' && ['active', 'trialing'].includes(subscription?.status || '');
+  const trialEligible = !subscription?.stripe_customer_id;
+  const currentPlanName = currentPlan === 'free' ? 'No' : PLANS.find((plan) => plan.key === currentPlan)?.name || 'Unknown plan';
   const statusLabels: Record<Subscription['status'], string> = { active: 'Active', trialing: 'Trial', past_due: 'Payment past due', canceled: 'Canceled', incomplete: 'Payment incomplete' };
   const statusLabel = subscription ? statusLabels[subscription.status] || 'Status unavailable' : 'No paid subscription';
 
@@ -211,7 +201,6 @@ function BillingContent() {
               {visibleUsage ? <>
                 <p className="text-2xl font-bold text-brand-brown">{visibleUsage.used}<span className="text-base font-normal text-brand-brown-soft">{visibleUsage.limit === -1 ? ' visualizations' : ` / ${visibleUsage.limit} visualizations`}</span></p>
                 <p className="text-sm text-brand-brown-soft">{subscription?.current_period_start ? 'Current billing period' : 'Current calendar month'} · includes previews still processing</p>
-                {isPayPerUse && <p className="mt-2 text-sm text-brand-brown-soft">Estimated usage cost: ${(visibleUsage.used * 0.75).toFixed(2)}. Your Stripe invoice shows final charges, taxes, and adjustments.</p>}
               </> : <p role="status" className="max-w-lg text-sm text-brand-brown-soft">{activeStatus ? 'Usage is temporarily unavailable. Refresh billing to try again.' : 'Usage is unavailable while your subscription needs attention. Open billing management to review your account.'}</p>}
             </div>
             <div className="space-y-2"><Badge variant={currentPlan === 'free' ? 'secondary' : 'default'} className="px-3 py-1 text-sm">{currentPlanName} plan</Badge><p className="text-sm text-brand-brown-soft">Status: {statusLabel}</p></div>
@@ -221,9 +210,10 @@ function BillingContent() {
         </CardContent>
       </Card>
 
+      {!hasPlan && <p role="status" className="mb-6 rounded-lg border border-border bg-brand-peach-light p-4 text-sm text-brand-brown">Choose a plan to start creating visualizations.{trialEligible ? ' Your first plan starts with a 14-day free trial, and you are not charged until it ends.' : ''}</p>}
       <h2 className="mb-4 text-lg font-semibold">Plans</h2>
       {hasPaidSubscription && <p className="mb-4 text-sm text-brand-brown-soft">Change your existing plan in billing management. Review any price change there before confirming.</p>}
-      <div className="mb-8 grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-8 grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2 lg:grid-cols-4">
         {PLANS.map((plan) => {
           const isCurrent = plan.key === currentPlan;
           return <Card key={plan.key} className={`relative overflow-visible ${plan.popular ? 'ring-2 ring-brand-orange' : ''} ${isCurrent ? 'bg-brand-peach-light' : ''}`}>
@@ -232,7 +222,7 @@ function BillingContent() {
               <h3 className="text-lg font-semibold">{plan.name}</h3>
               <div className="mb-4 mt-2"><span className="text-3xl font-bold">{plan.priceLabel}</span><span className="text-brand-brown-soft">{plan.priceUnit}</span></div>
               <ul className="mb-6 space-y-2">{plan.features.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm"><Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-green-700" />{feature}</li>)}</ul>
-              {isCurrent ? <Button variant="outline" className="w-full" disabled>Selected plan · {statusLabel}</Button> : isAdmin ? <Button className="w-full" variant={plan.popular ? 'default' : 'outline'} disabled={!!checkoutLoading || portalLoading} onClick={() => hasPaidSubscription ? handleManageBilling() : handleCheckout(plan.key)}>{checkoutLoading === plan.key ? 'Opening checkout…' : portalLoading ? 'Opening billing…' : <>{hasPaidSubscription ? 'Change in billing' : 'Choose plan'}<ArrowRight aria-hidden="true" className="ml-1 h-4 w-4" /></>}</Button> : <p className="text-center text-sm text-brand-brown-soft">Ask your administrator to change plans.</p>}
+              {isCurrent ? <Button variant="outline" className="w-full" disabled>Selected plan · {statusLabel}</Button> : !plan.selfServe ? <a href={ENTERPRISE_CONTACT} className={buttonVariants({ variant: 'outline', className: 'w-full' })}>Talk to us<ArrowRight aria-hidden="true" className="ml-1 h-4 w-4" /></a> : isAdmin ? <Button className="w-full" variant={plan.popular ? 'default' : 'outline'} disabled={!!checkoutLoading || portalLoading} onClick={() => hasPaidSubscription ? handleManageBilling() : handleCheckout(plan.key as 'starter' | 'pro' | 'business')}>{checkoutLoading === plan.key ? 'Opening checkout…' : portalLoading ? 'Opening billing…' : <>{hasPaidSubscription ? 'Change in billing' : trialEligible ? 'Start free trial' : 'Choose plan'}<ArrowRight aria-hidden="true" className="ml-1 h-4 w-4" /></>}</Button> : <p className="text-center text-sm text-brand-brown-soft">Ask your administrator to change plans.</p>}
             </CardContent>
           </Card>;
         })}

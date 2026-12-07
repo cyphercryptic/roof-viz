@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { stripe, PLANS, type PlanKey } from '@/lib/stripe';
+import { stripe, PLANS, NO_PLAN, type PlanKey } from '@/lib/stripe';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type Stripe from 'stripe';
 
@@ -92,9 +92,9 @@ export async function POST(request: NextRequest) {
       p_customer_id: customerId,
       p_subscription_id: subscription.id,
       p_tenant_id: tenantId,
-      p_plan: deleted ? 'free' : matchedPlan!,
+      p_plan: deleted ? NO_PLAN.key : matchedPlan!,
       p_status: mapStatus(subscription.status),
-      p_limit: deleted ? PLANS.free.visualizationLimit : PLANS[matchedPlan!].visualizationLimit,
+      p_limit: deleted ? NO_PLAN.visualizationLimit : PLANS[matchedPlan!].visualizationLimit,
       p_period_start: item ? new Date(item.current_period_start * 1000).toISOString() : null,
       p_period_end: item ? new Date(item.current_period_end * 1000).toISOString() : null,
       p_deleted: deleted,

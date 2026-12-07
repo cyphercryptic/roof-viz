@@ -14,6 +14,7 @@ export function hasGenerationAccess(
   now = Date.now(),
 ): boolean {
   if (!['active', 'trialing'].includes(subscription.status)) return false;
-  if (subscription.plan === 'free') return true;
+  // 'free' now means "no plan yet" (new signup or canceled) and never grants access.
+  if (subscription.plan === 'free') return false;
   return !!subscription.current_period_end && Date.parse(subscription.current_period_end) > now;
 }

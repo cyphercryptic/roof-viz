@@ -37,7 +37,9 @@ export async function checkUsage(
     return {
       allowed: false, used: 0, limit: subscription.visualization_limit,
       plan: subscription.plan,
-      message: 'Please update your billing before creating another visualization.',
+      message: subscription.plan === 'free'
+        ? 'Choose a plan or start your free trial in Settings → Billing to create visualizations.'
+        : 'Please update your billing before creating another visualization.',
     };
   }
 

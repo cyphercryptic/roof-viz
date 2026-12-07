@@ -75,6 +75,7 @@ async function routeFixture(file, options = {}) {
     '@/lib/supabase/server': { createClient: async () => client },
     '@/lib/supabase/admin': { createAdminClient: () => client },
     '@/lib/security-policy': { hasGenerationAccess },
+    '@/lib/plan-features': { canViewAnalytics: (plan) => ['starter', 'pro', 'business', 'business_pro'].includes(plan) },
     '@/lib/rate-limit': { checkRateLimit: async () => ({ allowed: true }), RATE_LIMITS: { general: {} } },
   });
   return { run: route.GET, calls };

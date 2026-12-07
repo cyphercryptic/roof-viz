@@ -35,8 +35,7 @@ function fixture(options = {}) {
       },
     };
   }
-  const metered = options.plan === 'pay_per_use';
-  const price = { id: metered ? 'price_metered' : 'price_pro', active: true, recurring: { usage_type: metered ? 'metered' : 'licensed' } };
+  const price = { id: 'price_pro', active: true, recurring: { usage_type: options.meteredPrice ? 'metered' : 'licensed' } };
   const stripe = {
     prices: { retrieve: async () => options.priceMismatch ? { ...price, recurring: null } : price },
     customers: { create: async (...args) => { calls.customer.push(args); return { id: 'cus_new' }; } },
@@ -56,14 +55,13 @@ function fixture(options = {}) {
     'next/server': { NextResponse: { json: (body, opts) => ({ body, status: opts?.status || 200 }) } },
     '@/lib/supabase/server': { createClient: async () => client() },
     '@/lib/supabase/admin': { createAdminClient: client },
-    '@/lib/stripe': { stripe, PLANS: {
-      pro: { stripePriceId: 'price_pro', payPerUse: false },
-      pay_per_use: { stripePriceId: 'price_metered', payPerUse: true },
+    '@/lib/stripe': { stripe, TRIAL_DAYS: 14, PLANS: {
+      pro: { stripePriceId: 'price_pro', selfServe: true },
+      business_pro: { stripePriceId: 'price_enterprise', selfServe: false },
     } },
     '@/lib/rate-limit': { checkRateLimit: async () => ({ allowed: true }), RATE_LIMITS: { general: {} } },
     '@/lib/validation': { billingCheckoutSchema: {}, parseBody: () => ({ success: true, data: { plan: options.plan || 'pro' } }) },
     '@/lib/site': { getSiteUrl: () => 'https://canonical.example' },
-    '@/lib/metering': { isMeteringConfigured: () => !options.meteringDisabled },
   };
   function load(code) {
     const context = { exports: {}, require: (name) => {
@@ -93,16 +91,21 @@ test('customer and checkout use stable tenant-level idempotency keys', async () 
   assert.equal(a.calls.checkout[0][1].idempotencyKey,b.calls.checkout[0][1].idempotencyKey);
   assert.equal(a.calls.checkout[0][0].success_url,'https://canonical.example/settings/billing?success=true');
 });
-test('metered price omits quantity; licensed price sends one', async () => {
-  const metered=fixture({plan:'pay_per_use'}); await metered.checkout();
-  assert.equal('quantity' in metered.calls.checkout[0][0].line_items[0],false);
+test('checkout sends one licensed seat; metered prices are refused', async () => {
   const licensed=fixture(); await licensed.checkout();
   assert.equal(licensed.calls.checkout[0][0].line_items[0].quantity,1);
+  const metered=fixture({meteredPrice:true});
+  assert.equal((await metered.checkout()).status,503); assert.equal(metered.calls.checkout.length,0);
 });
-test('metered checkout stays disabled until durable worker is configured', async () => {
-  const f=fixture({plan:'pay_per_use',meteringDisabled:true});
+test('Enterprise is not self-serve', async () => {
+  const f=fixture({plan:'business_pro'});
   assert.equal((await f.checkout()).status,503); assert.equal(f.calls.checkout.length,0);
-  assert.equal((await fixture({plan:'pay_per_use',schedulerStale:true}).checkout()).status,503);
+});
+test('first subscription gets the free trial; a returning customer does not', async () => {
+  const first=fixture(); await first.checkout();
+  assert.equal(first.calls.checkout[0][0].subscription_data?.trial_period_days,14);
+  const returning=fixture({stripeStatus:'canceled'}); await returning.checkout();
+  assert.equal(returning.calls.checkout[0][0].subscription_data,undefined);
 });
 test('misconfigured recurring price is denied', async () => {
   const f=fixture({priceMismatch:true}); assert.equal((await f.checkout()).status,503); assert.equal(f.calls.checkout.length,0);

@@ -306,5 +306,24 @@ test('database security boundaries', async (t) => {
     await asService(() => assert.rejects(db.query('UPDATE visualizations SET secondary_product_id=$1 WHERE id=$2', [SA, pairId]), /Invalid visualization tenant data/));
     await asUser(W, () => assert.rejects(db.query('UPDATE visualizations SET secondary_product_id=NULL WHERE id=$1', [pairId]), /permission denied/));
   });
+  // 025: team-size pricing. 'free' means no plan; seats 1/5/15/unlimited; sharing on every paid plan.
+  await db.exec(await migration('025_team_size_pricing.sql'));
+  await t.test('025 new companies start with no plan and no allowance', async () => {
+    const T = '00000000-0000-4000-8000-0000000000c1';
+    await db.exec(`INSERT INTO tenants(id,name,slug) VALUES ('${T}','New Co','new-co-025')`);
+    const row = (await db.query(`SELECT plan,status,visualization_limit FROM subscriptions WHERE tenant_id='${T}'`)).rows[0];
+    assert.deepEqual([row.plan, row.status, row.visualization_limit], ['free', 'incomplete', 0]);
+  });
+  await t.test('025 seat limits follow team size and sharing works on Solo', async () => {
+    const token = (n) => String(n).repeat(64);
+    const invite = (n) => asService(() => db.query('SELECT create_team_invite($1,$2,$3,$4,now()+interval \'7 days\')', [W, `seat${n}@example.test`, 'rep', token(n)]));
+    await db.exec(`UPDATE subscriptions SET plan='starter',status='active',current_period_end=now()+interval '1 month' WHERE tenant_id='${B}'`);
+    await assert.rejects(invite(1), /no available team seats/);
+    assert.equal((await db.query(`SELECT tenant_has_sharing_access('${B}') ok`)).rows[0].ok, true);
+    await db.exec(`UPDATE subscriptions SET plan='business' WHERE tenant_id='${B}'`);
+    await invite(2);
+    await db.exec(`UPDATE subscriptions SET plan='free',status='incomplete' WHERE tenant_id='${B}'`);
+    assert.equal((await db.query(`SELECT tenant_has_sharing_access('${B}') ok`)).rows[0].ok, false);
+  });
   await db.close();
 });

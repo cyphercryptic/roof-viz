@@ -81,7 +81,7 @@ export const inviteSendSchema = z.object({
 });
 
 export const billingCheckoutSchema = z.object({
-  plan: z.enum(['pay_per_use', 'starter', 'pro', 'business', 'business_pro']),
+  plan: z.enum(['starter', 'pro', 'business']),
 });
 
 // --- Helper ---

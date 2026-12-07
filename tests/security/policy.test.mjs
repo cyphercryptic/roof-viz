@@ -23,5 +23,7 @@ test('billing access denies failed, incomplete, paused, canceled and expired pai
   }
   assert.equal(hasGenerationAccess({ ...paid, current_period_end: null }, now), false);
   assert.equal(hasGenerationAccess({ ...paid, current_period_end: '2026-09-01T00:00:00Z' }, now), false);
-  assert.equal(hasGenerationAccess({ plan: 'free', status: 'active', current_period_end: null }, now), true);
+  // 'free' means "no plan yet" since the 2026-12 pricing change and never grants access.
+  assert.equal(hasGenerationAccess({ plan: 'free', status: 'active', current_period_end: null }, now), false);
+  assert.equal(hasGenerationAccess({ plan: 'free', status: 'incomplete', current_period_end: null }, now), false);
 });

@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit, RATE_LIMITS, rateLimitResponse } from '@/lib/rate-limit';
 import { hasGenerationAccess } from '@/lib/security-policy';
+import { canViewAnalytics } from '@/lib/plan-features';
 
 // PostgREST silently caps unranged selects at 1000 rows, which understates every
 // aggregate for busy tenants. Page through with .range() until a short page.
@@ -63,7 +64,7 @@ async function getAnalytics() {
     .single();
 
   if (subscriptionError && subscriptionError.code !== 'PGRST116') throw new Error('Subscription query failed');
-  if (!subscription || !hasGenerationAccess(subscription) || (subscription.plan !== 'business' && subscription.plan !== 'business_pro')) {
+  if (!subscription || !hasGenerationAccess(subscription) || !canViewAnalytics(subscription.plan)) {
     return NextResponse.json(
       { error: 'Analytics is available on Business plans and above' },
       { status: 403 }

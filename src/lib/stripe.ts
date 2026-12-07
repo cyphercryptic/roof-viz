@@ -24,97 +24,52 @@ export const stripe = new Proxy({} as Stripe, {
 });
 
 /**
- * Plan configuration — maps plan names to Stripe price IDs and limits.
- * Set STRIPE_PRICE_* env vars after creating products in the Stripe dashboard.
+ * Plan configuration — maps plan keys to Stripe price IDs and limits.
+ * Plans are tiered by team size; visualization allowances are generous fair-use caps.
+ * Internal keys (starter/pro/business/business_pro) are stored in the database and
+ * Stripe metadata, so only display names change here. Every plan renders at the
+ * same quality and includes the selling tools; Enterprise adds white-label branding
+ * and is sold by conversation, not self-serve checkout.
  */
+export const TRIAL_DAYS = 14;
+
 export const PLANS = {
-  free: {
-    name: 'Free',
-    price: 0,
-    visualizationLimit: 5,
-    teamMemberLimit: 1,
-    stripePriceId: null,
-    payPerUse: false,
-    features: [
-      '5 visualizations/month',
-      '1 team member',
-      'Standard quality',
-    ],
-  },
-  pay_per_use: {
-    name: 'Pay As You Go',
-    price: 0.75,
-    visualizationLimit: -1, // unlimited, charged per use
-    teamMemberLimit: 1,
-    stripePriceId: process.env.STRIPE_PRICE_PAY_PER_USE,
-    payPerUse: true,
-    features: [
-      '$0.75 per visualization',
-      '1 team member',
-      'High quality',
-      'No monthly commitment',
-    ],
-  },
   starter: {
-    name: 'Starter',
-    price: 44,
-    visualizationLimit: 100,
-    teamMemberLimit: 3,
+    name: 'Solo',
+    price: 49 as number | null,
+    visualizationLimit: 200,
+    teamMemberLimit: 1,
     stripePriceId: process.env.STRIPE_PRICE_STARTER,
-    payPerUse: false,
-    features: [
-      '100 visualizations/month',
-      '3 team members',
-      'High quality',
-      'Email support',
-    ],
+    selfServe: true,
   },
   pro: {
-    name: 'Pro',
-    price: 99,
-    visualizationLimit: 250,
-    teamMemberLimit: 10,
+    name: 'Team',
+    price: 149 as number | null,
+    visualizationLimit: 750,
+    teamMemberLimit: 5,
     stripePriceId: process.env.STRIPE_PRICE_PRO,
-    payPerUse: false,
-    features: [
-      '250 visualizations/month',
-      '10 team members',
-      'High quality',
-      'Priority support',
-      'Gallery sharing',
-    ],
+    selfServe: true,
   },
   business: {
-    name: 'Business',
-    price: 299,
-    visualizationLimit: 1000,
-    teamMemberLimit: -1, // unlimited
+    name: 'Company',
+    price: 349 as number | null,
+    visualizationLimit: 2000,
+    teamMemberLimit: 15,
     stripePriceId: process.env.STRIPE_PRICE_BUSINESS,
-    payPerUse: false,
-    features: [
-      '1,000 visualizations/month',
-      'Unlimited team members',
-      'High quality',
-      'Dedicated support',
-      'Gallery sharing',
-    ],
+    selfServe: true,
   },
   business_pro: {
-    name: 'Business Pro',
-    price: 1199,
+    name: 'Enterprise',
+    price: null as number | null, // custom pricing; set up by hand in Stripe
     visualizationLimit: 5000,
     teamMemberLimit: -1, // unlimited
     stripePriceId: process.env.STRIPE_PRICE_BUSINESS_PRO,
-    payPerUse: false,
-    features: [
-      '5,000 visualizations/month',
-      'Unlimited team members',
-      'High quality',
-      'Dedicated support',
-      'Gallery sharing',
-      'White-label options',
-    ],
+    selfServe: false,
   },
 } as const;
 
 export type PlanKey = keyof typeof PLANS;
+export type SelfServePlanKey = 'starter' | 'pro' | 'business';
+
+/** Stored plan value for a company with no paid plan or trial (new signup or canceled). */
+export const NO_PLAN = { key: 'free', visualizationLimit: 0 } as const;

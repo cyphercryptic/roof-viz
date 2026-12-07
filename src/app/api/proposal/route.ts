@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { canGeneratePdf } from '@/lib/plan-features';
 import { createProposalPdf } from '@/lib/proposal-pdf';
 import { checkRateLimit, RATE_LIMITS, rateLimitResponse } from '@/lib/rate-limit';
 import { proposalSchema, parseBody } from '@/lib/validation';
 import { isTenantMediaPath, hasGenerationAccess } from '@/lib/security-policy';
 
-const PRO_PLANS = ['pro', 'business', 'business_pro'];
 
 export async function POST(request: NextRequest) {
   try {
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
       .eq('tenant_id', profile.tenant_id)
       .single();
 
-    if (!subscription || !PRO_PLANS.includes(subscription.plan)) {
+    if (!subscription || !canGeneratePdf(subscription.plan)) {
       return NextResponse.json(
         { error: 'PDF proposals require a Pro plan or higher. Please upgrade to access this feature.', code: 'PLAN_REQUIRED' },
         { status: 403 }

@@ -91,8 +91,8 @@ export default function AnalyticsPage() {
         </div>
         <h1 className="text-2xl font-bold mb-2">Analytics Dashboard</h1>
         <p className="text-brand-brown/50 mb-6">
-          Analytics is available on Business plans and above.
-          Upgrade your plan to access team performance metrics, product insights, and activity trends.
+          Analytics is included with every plan.
+          Choose a plan or start a trial to see team performance, product insights, and activity trends.
         </p>
         <Link href="/settings/billing">
           <Button className="bg-brand-orange hover:bg-brand-orange/90 text-white">

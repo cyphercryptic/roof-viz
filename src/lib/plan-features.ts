@@ -1,23 +1,24 @@
-const SHARING_PLANS = ['pro', 'business', 'business_pro'];
-const PDF_PLANS = ['pro', 'business', 'business_pro'];
-const ANALYTICS_PLANS = ['business', 'business_pro'];
-const SUPPORT_PLANS = ['business', 'business_pro'];
+// Plans differ by team size. Every paid plan (including a trial) gets the selling
+// tools; only Enterprise adds white-label branding.
+export const PAID_PLANS = ['starter', 'pro', 'business', 'business_pro'];
 const WHITE_LABEL_PLANS = ['business_pro'];
 
+const isPaid = (plan: string | undefined | null) => PAID_PLANS.includes(plan || '');
+
 export function canShare(plan: string | undefined | null): boolean {
-  return SHARING_PLANS.includes(plan || '');
+  return isPaid(plan);
 }
 
 export function canGeneratePdf(plan: string | undefined | null): boolean {
-  return PDF_PLANS.includes(plan || '');
+  return isPaid(plan);
 }
 
 export function canViewAnalytics(plan: string | undefined | null): boolean {
-  return ANALYTICS_PLANS.includes(plan || '');
+  return isPaid(plan);
 }
 
 export function hasSupport(plan: string | undefined | null): boolean {
-  return SUPPORT_PLANS.includes(plan || '');
+  return isPaid(plan);
 }
 
 export function canWhiteLabel(plan: string | undefined | null): boolean {

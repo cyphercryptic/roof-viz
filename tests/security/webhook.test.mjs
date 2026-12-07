@@ -21,7 +21,8 @@ function fixture({ stripeError, dbError, signatureError, leaseBusy, status = 'ac
   const modules = {
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status || 200 }) } },
     '@/lib/stripe': {
-      PLANS: { free: { visualizationLimit: 5 }, pro: { stripePriceId: 'price_pro', visualizationLimit: 250 } },
+      PLANS: { pro: { stripePriceId: 'price_pro', visualizationLimit: 750 } },
+      NO_PLAN: { key: 'free', visualizationLimit: 0 },
       stripe: {
         webhooks: { constructEvent: () => { if (signatureError) throw Error('bad signature'); return event; } },
         subscriptions: { retrieve: async () => { order.push('retrieve'); if (stripeError) throw Error('transient outage'); return subscription; } },
@@ -59,7 +60,7 @@ test('checkout entitlement comes from actual Stripe price and status, not metada
   assert.equal((await f.run()).status, 200);
   assert.equal(f.calls.find(c=>c.name==='apply_stripe_subscription_event').payload.p_plan, 'pro');
   assert.equal(f.calls.find(c=>c.name==='apply_stripe_subscription_event').payload.p_status, 'incomplete');
-  assert.equal(f.calls.find(c=>c.name==='apply_stripe_subscription_event').payload.p_limit, 250);
+  assert.equal(f.calls.find(c=>c.name==='apply_stripe_subscription_event').payload.p_limit, 750);
 });
 test('portal updates reconcile the current price and canceled state downgrades', async () => {
   const f = fixture({ type: 'customer.subscription.updated', status: 'canceled' });
