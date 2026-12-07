@@ -3,6 +3,19 @@ import { Camera, Check, DoorOpen, FolderOpen, House, PanelsTopLeft, Share2, User
 import HeroVisual from '@/components/landing/HeroVisual';
 import MobileNav from '@/components/landing/MobileNav';
 import styles from '@/components/landing/Landing.module.css';
+import { PLANS } from '@/lib/stripe';
+
+// Public pricing reads limits and prices from PLANS so the page cannot drift from billing.
+// Feature lines mirror the gates in lib/plan-features.ts. Pay As You Go stays off the page
+// until its metering worker is verified (see DOCS/metering-operations.md).
+const team = (limit: number) => (limit === -1 ? 'Unlimited team members' : `${limit} team member${limit === 1 ? '' : 's'}`);
+const pricing = [
+  { key: 'free', blurb: 'Try it on a real appointment.', extras: ['Roofing, windows, and doors', 'Saved gallery and downloads'], cta: 'Start free' },
+  { key: 'starter', blurb: 'For an individual rep or a small crew.', extras: ['Roofing, windows, and doors', 'Saved gallery and downloads'], cta: 'Choose Starter' },
+  { key: 'pro', blurb: 'For sales teams following up after the visit.', extras: ['Share links for homeowners', 'Branded PDF proposals'], cta: 'Choose Pro', featured: true },
+  { key: 'business', blurb: 'For multi-team and multi-location companies.', extras: ['Share links and PDF proposals', 'Team analytics', 'Dedicated support'], cta: 'Choose Business' },
+] as const;
+const businessPro = PLANS.business_pro;
 
 const workflow = [
   { icon: Camera, title: 'Start with their home.', text: 'Upload a clear photo from the appointment. Keep the customer and address attached to your work.' },
@@ -14,7 +27,7 @@ const questions = [
   { q: 'Can I try it before uploading a photo?', a: 'Yes. The interactive examples above let you switch between the original photo and an existing AI preview. They require no account and do not use generation credits.' },
   { q: 'Is the preview an exact product match?', a: 'AI previews help homeowners explore a direction. Colors, proportions, and details can vary. Confirm the final selection with physical samples, measurements, and manufacturer specifications.' },
   { q: 'Can my team work together?', a: 'Your company workspace brings the product catalog, saved visualizations, and team access together. Available features and team limits depend on your plan; you can review them in your account.' },
-  { q: 'I already use RoofViz or WindowViz. Where do I sign in?', a: 'Your existing account and saved work remain with the site where you created them. Contact Connor at connor@bar9.ai for help moving your team into the combined workspace.' },
+  { q: 'What counts as a visualization?', a: 'Each completed AI preview counts as one visualization. Your allowance resets at the start of each billing period and is shared across your team.' },
 ];
 
 export default function LandingPage() {
@@ -23,7 +36,7 @@ export default function LandingPage() {
       <header className={styles.header}>
         <nav className={styles.nav} aria-label="Main navigation">
           <Link href="/" className={styles.logo} aria-label="ExteriorViz home"><span className={styles.logoMark}><House size={22} strokeWidth={1.8} /></span><span>ExteriorViz<span className={styles.byline}>by Bar9 AI</span></span></Link>
-          <div className={styles.navLinks}><a href="#examples">Explore examples</a><a href="#workflow">How it works</a><a href="#teams">For your team</a></div>
+          <div className={styles.navLinks}><a href="#examples">Explore examples</a><a href="#workflow">How it works</a><a href="#teams">For your team</a><a href="#pricing">Pricing</a></div>
           <div className={styles.navActions}><Link href="/login">Sign in</Link><Link href="/signup" className={styles.buttonSmall}>Get started</Link></div>
           <MobileNav />
         </nav>
@@ -49,12 +62,36 @@ export default function LandingPage() {
               <article><PanelsTopLeft size={24} /><div><h3>A catalog that fits your business</h3><p>Manage the products your company offers across roofing, windows, and doors.</p></div></article>
               <article><Users size={24} /><div><h3>Room for your sales team</h3><p>Invite teammates and manage access from the same company workspace.</p></div></article>
               <article><Share2 size={24} /><div><h3>A useful follow-up</h3><p>Download previews, with share links and PDF proposals available on supported plans.</p></div></article>
-              <p className={styles.planNote}>Review feature availability and team limits in your account before choosing a paid plan.</p>
+              <p className={styles.planNote}>Share links and PDF proposals start on Pro. <a href="#pricing">Compare plans</a></p>
             </div>
           </div>
         </section>
+        <section id="pricing" className={styles.section} aria-labelledby="pricing-title">
+          <div className={styles.sectionHeading}><h2 id="pricing-title">Simple monthly plans.<br />Cancel anytime.</h2><p>Start free with {PLANS.free.visualizationLimit} visualizations a month. Upgrade when your team is using it on every appointment.</p></div>
+          <ul className={styles.pricingGrid}>
+            {pricing.map(({ key, blurb, extras, cta, ...rest }) => {
+              const plan = PLANS[key];
+              const featured = 'featured' in rest && rest.featured;
+              return (
+                <li key={key} className={featured ? `${styles.priceCard} ${styles.priceCardFeatured}` : styles.priceCard}>
+                  {featured && <span className={styles.priceBadge}>Most popular</span>}
+                  <h3>{plan.name}</h3>
+                  <p className={styles.priceBlurb}>{blurb}</p>
+                  <p className={styles.priceAmount}><strong>${plan.price.toLocaleString('en-US')}</strong><span>/month</span></p>
+                  <ul>
+                    <li><Check size={16} /> {plan.visualizationLimit.toLocaleString('en-US')} visualizations a month</li>
+                    <li><Check size={16} /> {team(plan.teamMemberLimit)}</li>
+                    {extras.map((item) => <li key={item}><Check size={16} /> {item}</li>)}
+                  </ul>
+                  <Link href="/signup" className={featured ? styles.button : styles.buttonOutline}>{cta}</Link>
+                </li>
+              );
+            })}
+          </ul>
+          <p className={styles.pricingNote}>Running a large operation? <strong>{businessPro.name}</strong> includes {businessPro.visualizationLimit.toLocaleString('en-US')} visualizations a month and white-label branding for ${businessPro.price.toLocaleString('en-US')}/month. <a href="mailto:connor@bar9.ai?subject=ExteriorViz%20Business%20Pro" className={styles.textLink}>Talk to us</a></p>
+        </section>
         <section className={styles.startSection}>
-          <div><h2>Make the next appointment<br />easier to picture.</h2><p>Create your workspace, explore the catalog, and review your plan options.</p><ul><li><Check size={17} /> Roofing, windows, and doors</li><li><Check size={17} /> Customer photos and saved previews</li><li><Check size={17} /> Plans for individual reps and teams</li></ul></div>
+          <div><h2>Make the next appointment<br />easier to picture.</h2><p>Create your free workspace, explore the catalog, and upgrade when you are ready.</p><ul><li><Check size={17} /> Roofing, windows, and doors</li><li><Check size={17} /> Customer photos and saved previews</li><li><Check size={17} /> Plans for individual reps and teams</li></ul></div>
           <div className={styles.startActions}><Link href="/signup" className={styles.button}>Get started with ExteriorViz</Link><a href="mailto:connor@bar9.ai?subject=ExteriorViz%20team%20setup" className={styles.textLink}>Talk through your team setup</a></div>
         </section>
         <section className={styles.faqSection} aria-labelledby="questions-title"><div><p className={styles.sectionKicker}>A few useful details</p><h2 id="questions-title">Before you begin.</h2><a href="mailto:connor@bar9.ai" className={styles.textLink}>Get in touch</a></div><div className={styles.questions}>{questions.map(({ q, a }) => <details key={q}><summary>{q}<span aria-hidden="true">+</span></summary><p>{a}</p></details>)}</div></section>
