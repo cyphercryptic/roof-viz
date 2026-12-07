@@ -1,5 +1,16 @@
 # ExteriorViz — Handoff Log
 
+## Last session (2026-12-07 morning, Claude Code for Connor — roofing + siding refocus)
+
+Reopened the project; Connor decided the best product is **roofing + siding** (contractors sell them as a pair; whole-house before/after reads better than windows).
+
+- **Siding test first:** 8 renders on the existing example photo, then 5 more through the real app code. `gemini-3.1-flash-image` kept brick/trim/pergola/garage intact; Pro (`gemini-3-pro-image`) was not visibly better at ~4× cost; `gemini-2.5-flash-image` re-cropped the frame. Prompt fixes stopped erased house numbers and invented light fixtures.
+- **Gemini billing:** the shared key (used by RoofViz dev/prd and WindowViz) returned **402 "prepayment credits are depleted"** — Google switched the account to prepay-only. Connor added $20 prepaid credit; generation works again on all Viz apps. Test spend ≈ $1.
+- **Built (commit `4003809`):** `siding` category + `src/lib/siding-products.ts` (manufacturer-verified colors with sources); Roof + Siding renders (`sidingProductId` → `visualizations.secondary_product_id`, one generation/usage); `ENABLED_CATEGORIES = ['roofing','siding']` hides windows/doors everywhere (route refuses them); migration `024_siding_and_roof_siding.sql`; `@google/genai` with one model; disambiguated `products!product_id` embeds; landing examples `siding-after.png` / `roof-siding-after.png` (renders of the existing example house); all public/email/legal copy.
+- Also committed the pre-existing landing pricing + mobile-menu Escape work (`682834b`).
+- The worktree now has its **own `node_modules`** (the symlink into `~/Roof Viz/app` was removed so installing `@google/genai` couldn't alter the old app). The symlink target was untouched.
+- **Verified:** typecheck, lint, `npm test` (68 tests + 4 fixture suites), PGlite DB suite 37/37 (4 new 024 checks), production build (dev config), local `next start`: public routes 200, `/visualize` 307, `/api/billing/usage` 401, landing screenshot reviewed. **Not verified:** any logged-in screen in a browser, migration 024 on the real database, real customer photos.
+
 ## Last session (2026-11-12, Codex for Connor — credential rotation)
 
 Replaced Roof API credentials at Connor's request and rebuilt the existing app deployments. **Gateway retirement is verified; legacy JWT signing-secret revocation remains pending Auth Signing Keys permission.** See [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md) for key IDs, consumers, verification evidence and exact continuation steps.

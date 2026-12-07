@@ -1,42 +1,49 @@
 # ExteriorViz — Handoff
 
-**Status:** **CUT OVER 2026-12-07.** ExteriorViz (roofing + siding) is live at https://roof-viz.vercel.app from `main` (`485694a`, merge of `integration/unified-viz`). SQL 019–024 applied manually to `gqqvxzxzuaevsuwazaqx` and verified; a blanket storage policy was removed; legacy JWT signing secret revoked. Remaining launch gates: real-browser QA, email, live Stripe, final name/domain.
+**Status:** **LIVE since 2026-12-07** at https://roof-viz.vercel.app (production branch `main`, `535839c`). Roofing + siding (windows/doors hidden). SQL 019–025 applied and verified on `gqqvxzxzuaevsuwazaqx`. New team-size pricing with a 14-day Stripe trial; Free and Pay As You Go retired. Stripe is still **test mode**. Remaining launch gates: signed-in browser QA, email sender, live Stripe, final name/domain.
 **Last session:** 2026-12-07 — Claude Code for Connor
-**Preview:** https://roof-viz-git-integration-unified-viz-cyphercryptics-projects.vercel.app · **Repo:** https://github.com/cyphercryptic/roof-viz · **History:** [HANDOFF_LOG.md](HANDOFF_LOG.md)
-**Branch:** `integration/unified-viz` · **Latest application commit:** `4003809`. Original production/main and Window data have not been cut over.
+**Repo:** https://github.com/cyphercryptic/roof-viz · **History:** [HANDOFF_LOG.md](HANDOFF_LOG.md)
+**Branch:** `main` and `integration/unified-viz` point at the same code. Pushing `main` deploys production.
 
 ## Start here (next session)
-1. ~~New management token + legacy JWT signing-secret revocation~~ — **done 2026-12-07** (see [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md)). Pre-cutover data backup saved locally at `~/Viz Merge/backups/roof-pre-cutover-2026-12-07/` (gitignored; counts 2/2/84/30; 018 already applied).
-2. ~~Backup + SQL 019–024 + promote~~ — **done 2026-12-07** (see "Cutover" below).
-3. **Next:** Connor looks at the live site for the first time and lists adjustments; then controlled-account browser QA of Roofing / Siding / Roof + Siding (catalog import, render, gallery, share, PDF). Budget a few cents per render; the Gemini account is **prepaid** (see Gotchas).
-4. Decide the final name/domain (unblocks email sender + `NEXT_PUBLIC_SITE_URL`), then email and live Stripe.
+1. **Signed-in QA on the live site** (Connor has seen the public site and likes it; adjustments to come):
+   - *Test Company* (Company plan, comped to 2027-06-30): Roofing / Siding / Roof + Siding renders, gallery, share link, PDF, analytics, team invite.
+   - *Bar 9 Roofing* (no plan): billing page → **Start free trial** → Stripe test card `4242 4242 4242 4242` → confirm the webhook moves it to `trialing` and renders unlock. This is the first real test of the trial + webhook path.
+   - Budget a few cents per render; the Gemini account is **prepaid**.
+2. Check the Supabase Auth Site URL / redirect allowlist for `roof-viz.vercel.app` and the signup → confirm → onboarding flow with a controlled account.
+3. Decide the final name/domain (unblocks email sender + `NEXT_PUBLIC_SITE_URL`), then email and live Stripe (create live prices at $49/$149/$349).
 
 ## Open items
-- [x] New Supabase management token + legacy JWT signing-secret revoked (2026-12-07). Access-log review not done; remove the dev-only `SUPABASE_ACCESS_TOKEN` after cutover.
-- [x] Backup, inventory, SQL 019–024, production promotion (2026-12-07). Live RLS behavior with real signed-in sessions still unverified (browser QA).
-- [ ] The test `pro` tenant's `current_period_end` is 2026-04-30, so it now gets "Billing period needs renewal" on render/invite/share. Fix via a Stripe test-mode renewal or by moving that test tenant to free before QA.
-- [ ] Remove `SUPABASE_ACCESS_TOKEN` from Doppler `roofviz/dev` and delete it in Supabase after QA (expires on its own ~7 days after 2026-12-07).
-- [ ] Decide where work continues: `main` now equals this branch (fast-forwarded); `integration/unified-viz` can be retired or kept as the working branch.
-- [ ] Real-browser QA of the new siding flows (none of the logged-in screens were exercised in a browser this session — they need 019–024 applied). Includes the Roof + Siding picker, siding catalog tab/manual form, two-product gallery/share/PDF labels.
-- [ ] Known render behaviors (field test 2026-12-07, `gemini-3.1-flash-image`): Dutch lap still renders like plain lap; one siding render added small windows to a garage door. House numbers and invented fixtures were fixed by prompt. Re-test with real customer photos and consider a swatch image per siding line.
-- [ ] Verify the preview/production Supabase Auth allowlist and signup/confirmation/onboarding/recovery/invite flows with controlled accounts.
+- [ ] Signed-in browser QA (above). Nothing logged-in has been exercised in a browser since the cutover.
+- [ ] Trial checkout + Stripe webhook end-to-end in test mode (never run live). Confirm the Stripe test webhook endpoint points at `https://roof-viz.vercel.app/api/billing/webhook`.
+- [ ] Test Company still has an old **test-mode** Stripe subscription on the retired $99 Pro price. If Stripe sends it an event, the webhook can't map the old price and will fail/retry. Harmless in test mode; cancel that test subscription in Stripe if it gets noisy.
+- [ ] Remove `SUPABASE_ACCESS_TOKEN` from Doppler `roofviz/dev` and delete the token in Supabase after QA (it expires ~2026-12-14 regardless). Access-log review for the old leaked key was not done.
+- [ ] Known render behaviors (`gemini-3.1-flash-image`): Dutch lap renders like plain lap; one siding render added small windows to a garage door. Re-test with real customer photos; consider a swatch image per siding line.
 - [ ] Configure application email (`RESEND_API_KEY`, verified `EMAIL_FROM`); production has neither. Supabase Auth email is separate (default SMTP ≈2/hr).
-- [ ] Configure live Stripe resources/secrets (production still `sk_test_…`) and test checkout/webhook/cancellation/entitlements.
-- [ ] PAYG stays disabled until the hourly worker, heartbeat and meter are verified.
-- [ ] Window user migration: likely unnecessary now (windows/doors hidden; Connor said in Nov there are no contractor customers). Confirm the 2 Window tenants are test accounts before dropping this item.
-- [ ] Concurrency checks (quota/invite/billing races), duplicate-import uniqueness, Unicode PDF font — unchanged from before.
-- [ ] Choose final branding/custom URL; promote only after launch gates pass.
+- [ ] Live Stripe: live products/prices (Solo $49, Team $149, Company $349; Enterprise by hand), live keys + webhook secret, test checkout/cancel/renewal.
+- [ ] Enterprise is "talk to us" only: set it up by hand in Stripe on the `STRIPE_PRICE_BUSINESS_PRO` product (renamed "ExteriorViz Enterprise"), with a custom price if needed. The webhook only maps the configured price ID.
+- [ ] Concurrency checks (quota/invite/billing races), duplicate-import uniqueness, Unicode PDF font — unchanged.
+- [ ] Window user migration: likely unnecessary (windows/doors hidden, no contractor customers). Confirm the 2 Window tenants are test accounts, then drop this item.
+- [ ] Choose final branding/custom URL.
 
 ## Last session (2026-12-07, Claude Code for Connor)
 
-Reopened the project; Connor decided the best product is **roofing + siding** (contractors sell them as a pair; whole-house before/after reads better than windows).
+One long session: credential cleanup → database cutover → production switch → new pricing.
 
-- **Siding test first:** 8 renders on the existing example photo, then 5 more through the real app code. `gemini-3.1-flash-image` kept brick/trim/pergola/garage intact; Pro (`gemini-3-pro-image`) was not visibly better at ~4× cost; `gemini-2.5-flash-image` re-cropped the frame. Prompt fixes stopped erased house numbers and invented light fixtures.
-- **Gemini billing:** the shared key (used by RoofViz dev/prd and WindowViz) returned **402 "prepayment credits are depleted"** — Google switched the account to prepay-only. Connor added $20 prepaid credit; generation works again on all Viz apps. Test spend ≈ $1.
-- **Built (commit `4003809`):** `siding` category + `src/lib/siding-products.ts` (manufacturer-verified colors with sources); Roof + Siding renders (`sidingProductId` → `visualizations.secondary_product_id`, one generation/usage); `ENABLED_CATEGORIES = ['roofing','siding']` hides windows/doors everywhere (route refuses them); migration `024_siding_and_roof_siding.sql`; `@google/genai` with one model; disambiguated `products!product_id` embeds; landing examples `siding-after.png` / `roof-siding-after.png` (renders of the existing example house); all public/email/legal copy.
-- Also committed the pre-existing landing pricing + mobile-menu Escape work (`682834b`).
-- The worktree now has its **own `node_modules`** (the symlink into `~/Roof Viz/app` was removed so installing `@google/genai` couldn't alter the old app). The symlink target was untouched.
-- **Verified:** typecheck, lint, `npm test` (68 tests + 4 fixture suites), PGlite DB suite 37/37 (4 new 024 checks), production build (dev config), local `next start`: public routes 200, `/visualize` 307, `/api/billing/usage` 401, landing screenshot reviewed. **Not verified:** any logged-in screen in a browser, migration 024 on the real database, real customer photos.
+- **Credentials:** Connor made a Roof-scoped management token (Read-only + Auth Signing Keys: Read-write, 7-day expiry) in Doppler `roofviz/dev`. Legacy HS256 signing key revoked (not deleted); the old leaked key is now refused (401) by REST, Auth and Storage, while the new keys work. Details in [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md).
+- **Cutover:** backup → Connor ran 019–024 one at a time, each verified → `integration/unified-viz` merged into `main` → production Ready. Found and dropped a hand-made storage policy (`Allow authenticated access`, FOR ALL) that let any signed-in user read/write/delete any company's private photos and renders. Data counts unchanged. Details under "Cutover" below.
+- **Pricing (Connor's call):** plans now differ by team size with generous allowances; Free and Pay As You Go removed.
+
+  | Plan (internal key) | Price | Users | Renders/mo |
+  |---|---|---|---|
+  | Solo (`starter`) | $49 | 1 | 200 |
+  | Team (`pro`) | $149 | 5 | 750 |
+  | Company (`business`) | $349 | 15 | 2,000 |
+  | Enterprise (`business_pro`) | custom, talk to us | unlimited | 5,000 cap |
+
+  Every plan gets share links, PDF proposals and analytics; only Enterprise gets white-label. First subscription per company gets a 14-day Stripe trial (card required). `'free'` now means **no plan**: new companies start `free/incomplete/0` and a canceled subscription goes to `free/canceled/0`, with no access either way. Migration `025_team_size_pricing.sql` mirrors seats, sharing and the default in SQL; Connor ran it and it was verified. New Stripe **test** prices were created on the existing products (renamed "ExteriorViz Solo/Team/Company/Enterprise"), and Doppler `roofviz` dev+prd and Vercel (all environments) were updated with them. Production deployed on `535839c`; the live home page shows the new plans.
+- **Verified:** typecheck, lint, `npm test` 69/69, PGlite DB suite 39/39 (2 new 025 checks), live public routes 200 and auth-only APIs 401, live pricing copy. **Not verified:** any signed-in screen, a real trial checkout, the webhook with the new prices. The two sensitive Vercel `STRIPE_PRICE_BUSINESS` entries can't be read back; their update timestamps changed.
+- Pay As You Go/metering code is still in the repo, dormant (no plan can select it). Remove it later if it's never coming back.
 
 ## Cutover (2026-12-07, Claude Code for Connor)
 
@@ -48,6 +55,8 @@ Reopened the project; Connor decided the best product is **roofing + siding** (c
 - Not done: any signed-in browser check, render, share, PDF, Stripe webhook test, Auth redirect allowlist check.
 
 ## Gotchas (durable)
+- **Plan keys vs names:** the database and Stripe metadata use `starter/pro/business/business_pro`; customers see Solo/Team/Company/Enterprise. `'free'` = no plan (no access). The prices and limits live in `src/lib/stripe.ts` (`PLANS`), the billing page mirrors them in its own list (kept separate so the Stripe SDK stays out of the browser), seat limits and sharing are also enforced in SQL (025). Change all three together.
+- **Pushing `main` deploys production.** Work on a branch and merge when ready.
 - **Gemini is prepaid.** The Google billing account behind `GEMINI_API_KEY` (key ends `…Jubw`, project "Default Gemini Project") requires prepaid credit; at $0 every render fails with 402 on every Viz app. Top up / auto-reload at aistudio.google.com/billing. The app treats 402 as permanent (no retries).
 - Image model: `gemini-3.1-flash-image` via `@google/genai` for every category; override with `GEMINI_IMAGE_MODEL`. `GEMINI_ROOF_MODEL` / `GEMINI_OPENING_MODEL` are no longer read.
 - Re-enabling windows/doors = add them to `ENABLED_CATEGORIES` in `src/types/index.ts` (UI, catalog, seeding and the route all follow it). Their example images remain in `public/examples`.
