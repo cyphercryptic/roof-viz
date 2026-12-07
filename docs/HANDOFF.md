@@ -1,19 +1,22 @@
 # ExteriorViz — Handoff
 
-**Status:** Product refocused on **roofing + siding** (windows/doors hidden, not deleted), with a combined Roof + Siding render, a verified 222-product siding catalog, and the image model moved to `gemini-3.1-flash-image` on `@google/genai`. All offline/DB tests pass; nothing is cut over. Launch gates unchanged: legacy JWT signing-secret revocation, manual SQL 019–**024**, email, live Stripe, real-browser QA.
+**Status:** **CUT OVER 2026-12-07.** ExteriorViz (roofing + siding) is live at https://roof-viz.vercel.app from `main` (`485694a`, merge of `integration/unified-viz`). SQL 019–024 applied manually to `gqqvxzxzuaevsuwazaqx` and verified; a blanket storage policy was removed; legacy JWT signing secret revoked. Remaining launch gates: real-browser QA, email, live Stripe, final name/domain.
 **Last session:** 2026-12-07 — Claude Code for Connor
 **Preview:** https://roof-viz-git-integration-unified-viz-cyphercryptics-projects.vercel.app · **Repo:** https://github.com/cyphercryptic/roof-viz · **History:** [HANDOFF_LOG.md](HANDOFF_LOG.md)
 **Branch:** `integration/unified-viz` · **Latest application commit:** `4003809`. Original production/main and Window data have not been cut over.
 
 ## Start here (next session)
 1. ~~New management token + legacy JWT signing-secret revocation~~ — **done 2026-12-07** (see [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md)). Pre-cutover data backup saved locally at `~/Viz Merge/backups/roof-pre-cutover-2026-12-07/` (gitignored; counts 2/2/84/30; 018 already applied).
-2. Follow [UNIFIED-CUTOVER.md](UNIFIED-CUTOVER.md): backup, then manual SQL Editor application of **019–024** with the frontend. 024 is required by the unified gallery/share/proposal/analytics queries (`products!product_id`, `secondary_product_id`) and makes the old Roof frontend's `products(*)` embeds ambiguous.
-3. After the schema is live: controlled-account browser QA of Roofing / Siding / Roof + Siding (catalog import, render, gallery, share, PDF). Budget a few cents per render; the Gemini account is **prepaid** (see Gotchas).
+2. ~~Backup + SQL 019–024 + promote~~ — **done 2026-12-07** (see "Cutover" below).
+3. **Next:** Connor looks at the live site for the first time and lists adjustments; then controlled-account browser QA of Roofing / Siding / Roof + Siding (catalog import, render, gallery, share, PDF). Budget a few cents per render; the Gemini account is **prepaid** (see Gotchas).
 4. Decide the final name/domain (unblocks email sender + `NEXT_PUBLIC_SITE_URL`), then email and live Stripe.
 
 ## Open items
 - [x] New Supabase management token + legacy JWT signing-secret revoked (2026-12-07). Access-log review not done; remove the dev-only `SUPABASE_ACCESS_TOKEN` after cutover.
-- [ ] Backup, live inventory, manual SQL 019–024 in order during a coordinated cutover. Live schema/RLS/Storage/PostgREST behavior unverified.
+- [x] Backup, inventory, SQL 019–024, production promotion (2026-12-07). Live RLS behavior with real signed-in sessions still unverified (browser QA).
+- [ ] The test `pro` tenant's `current_period_end` is 2026-04-30, so it now gets "Billing period needs renewal" on render/invite/share. Fix via a Stripe test-mode renewal or by moving that test tenant to free before QA.
+- [ ] Remove `SUPABASE_ACCESS_TOKEN` from Doppler `roofviz/dev` and delete it in Supabase after QA (expires on its own ~7 days after 2026-12-07).
+- [ ] Decide where work continues: `main` now equals this branch (fast-forwarded); `integration/unified-viz` can be retired or kept as the working branch.
 - [ ] Real-browser QA of the new siding flows (none of the logged-in screens were exercised in a browser this session — they need 019–024 applied). Includes the Roof + Siding picker, siding catalog tab/manual form, two-product gallery/share/PDF labels.
 - [ ] Known render behaviors (field test 2026-12-07, `gemini-3.1-flash-image`): Dutch lap still renders like plain lap; one siding render added small windows to a garage door. House numbers and invented fixtures were fixed by prompt. Re-test with real customer photos and consider a swatch image per siding line.
 - [ ] Verify the preview/production Supabase Auth allowlist and signup/confirmation/onboarding/recovery/invite flows with controlled accounts.
@@ -34,6 +37,15 @@ Reopened the project; Connor decided the best product is **roofing + siding** (c
 - Also committed the pre-existing landing pricing + mobile-menu Escape work (`682834b`).
 - The worktree now has its **own `node_modules`** (the symlink into `~/Roof Viz/app` was removed so installing `@google/genai` couldn't alter the old app). The symlink target was untouched.
 - **Verified:** typecheck, lint, `npm test` (68 tests + 4 fixture suites), PGlite DB suite 37/37 (4 new 024 checks), production build (dev config), local `next start`: public routes 200, `/visualize` 307, `/api/billing/usage` 401, landing screenshot reviewed. **Not verified:** any logged-in screen in a browser, migration 024 on the real database, real customer photos.
+
+## Cutover (2026-12-07, Claude Code for Connor)
+
+- Backup first: every PostgREST table + storage inventory exported to `~/Viz Merge/backups/roof-pre-cutover-2026-12-07/` (gitignored in the home repo; contains customer data). No pg_dump available on this machine.
+- Pre-check (read-only via management API `database/query/read-only`): 017 trigger and 018 (private media buckets, no blanket share policy, legacy ledger) already present; nothing from 019+.
+- Connor ran 019, 020, 021, an extra `DROP POLICY "Allow authenticated access" ON storage.objects`, 022, 023, 024 in the SQL Editor; each verified before the next. The dropped policy was hand-made (not in any migration), `FOR ALL` to any authenticated user on every bucket — cross-tenant read/write/delete of private photos and renders. Every browser-side storage call in the app was checked against the remaining tenant-scoped policies first.
+- After 024: counts unchanged (2 tenants / 2 profiles / 84 products / 30 visualizations / 19 usage / 1 share), no null styles, all photo paths intact, no anon/authenticated access to profiles INSERT, visualizations UPDATE/DELETE, the Stripe ledger or metering tables.
+- Promotion: production/preview env names identical; production branch `main`. Merged `integration/unified-viz` into `main` (clean, tree identical to branch) and pushed → deployment `roof-rfapmbjes` Ready on `485694a`. Live: `/`, `/login`, `/signup` 200; `/visualize` 307; `/api/billing/usage` and `/api/analytics` 401; landing shows ExteriorViz + siding copy.
+- Not done: any signed-in browser check, render, share, PDF, Stripe webhook test, Auth redirect allowlist check.
 
 ## Gotchas (durable)
 - **Gemini is prepaid.** The Google billing account behind `GEMINI_API_KEY` (key ends `…Jubw`, project "Default Gemini Project") requires prepaid credit; at $0 every render fails with 402 on every Viz app. Top up / auto-reload at aistudio.google.com/billing. The app treats 402 as permanent (no retries).

@@ -1,6 +1,6 @@
 # ExteriorViz launch and cutover
 
-Operator runbook · 2026-09-18 · prepared without live mutations.
+Operator runbook · 2026-09-18 · **Executed 2026-12-07** (019–024 applied, `main` promoted at `485694a`; see HANDOFF.md → Cutover). Sections 4.2–4.5 browser/auth/webhook checks remain.
 
 The unified app uses **RoofViz Supabase `gqqvxzxzuaevsuwazaqx`**. The WindowViz database, accounts, photos, history and subscriptions have **not** been moved. Existing source deployments remain available. Application integration does not itself consolidate their data.
 
