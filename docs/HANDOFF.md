@@ -6,13 +6,13 @@
 **Branch:** `integration/unified-viz` · **Latest application commit:** `4003809`. Original production/main and Window data have not been cut over.
 
 ## Start here (next session)
-1. **Supabase management token is dead.** `SUPABASE_ACCESS_TOKEN` in Doppler `roofviz/dev` now returns 401 "Invalid access token" (was 403 in November). Connor needs to create a new Roof-only token **with Auth Signing Keys: Read-write** and save it there; then finish [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md) (legacy JWT signing-secret revocation). Do not re-enable exposed keys.
+1. ~~New management token + legacy JWT signing-secret revocation~~ — **done 2026-12-07** (see [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md)). Pre-cutover data backup saved locally at `~/Viz Merge/backups/roof-pre-cutover-2026-12-07/` (gitignored; counts 2/2/84/30; 018 already applied).
 2. Follow [UNIFIED-CUTOVER.md](UNIFIED-CUTOVER.md): backup, then manual SQL Editor application of **019–024** with the frontend. 024 is required by the unified gallery/share/proposal/analytics queries (`products!product_id`, `secondary_product_id`) and makes the old Roof frontend's `products(*)` embeds ambiguous.
 3. After the schema is live: controlled-account browser QA of Roofing / Siding / Roof + Siding (catalog import, render, gallery, share, PDF). Budget a few cents per render; the Gemini account is **prepaid** (see Gotchas).
 4. Decide the final name/domain (unblocks email sender + `NEXT_PUBLIC_SITE_URL`), then email and live Stripe.
 
 ## Open items
-- [ ] New Supabase management token (Auth Signing Keys: Read-write), then legacy JWT signing-secret revocation and access-log review.
+- [x] New Supabase management token + legacy JWT signing-secret revoked (2026-12-07). Access-log review not done; remove the dev-only `SUPABASE_ACCESS_TOKEN` after cutover.
 - [ ] Backup, live inventory, manual SQL 019–024 in order during a coordinated cutover. Live schema/RLS/Storage/PostgREST behavior unverified.
 - [ ] Real-browser QA of the new siding flows (none of the logged-in screens were exercised in a browser this session — they need 019–024 applied). Includes the Roof + Siding picker, siding catalog tab/manual form, two-product gallery/share/PDF labels.
 - [ ] Known render behaviors (field test 2026-12-07, `gemini-3.1-flash-image`): Dutch lap still renders like plain lap; one siding render added small windows to a garage door. House numbers and invented fixtures were fixed by prompt. Re-test with real customer photos and consider a swatch image per siding line.

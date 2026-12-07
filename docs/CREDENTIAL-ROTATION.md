@@ -1,6 +1,6 @@
 # Roof Supabase credential rotation
 
-**Status (2026-11-12): replacement API keys are deployed and the exposed legacy key is rejected on all tested routes. Legacy JWT signing-secret revocation remains pending additional management permission.** Target: Roof Supabase `gqqvxzxzuaevsuwazaqx`, verified from both Doppler configurations. Window remains separate and unchanged.
+**Status (2026-12-07): complete.** Replacement API keys are deployed (2026-11-12), legacy API keys stay disabled, and the legacy HS256 JWT signing secret is **revoked**. Access-log review was not performed (see below). Target: Roof Supabase `gqqvxzxzuaevsuwazaqx`, verified from both Doppler configurations. Window remains separate and unchanged.
 
 ## Incident and completed changes
 
@@ -48,7 +48,19 @@ The new monitor key also passed its read-only database check. The new publishabl
 
 A controlled owner sign-in check was skipped because no confirmed `connor@bar9.ai` Auth user was found; no account was created and no login email was sent. Full authenticated browser QA, provider generation, billing flows and the monitor's scheduled execution remain outside this verification.
 
-## Remaining step: remove legacy JWT trust
+## Legacy JWT signing secret revoked (2026-12-07)
+
+Connor created a new Roof-scoped management token (preset Read-only + Auth Signing Keys: Read-write, short expiry) and saved it in Doppler `roofviz/dev` only.
+
+- Read-back before the change: ES256 `3a4e54a5-0d7c-4013-8dc5-60accbbbfcfe` **in_use**; legacy HS256 `13065e7f-0524-4ffc-9df1-1fa7a5c89c87` **previously_used** (still trusted for verification). Legacy API keys `enabled=false`. No new key or rotation was needed.
+- `PATCH /v1/projects/{ref}/config/auth/signing-keys/13065e7f-…` with `status: revoked` → 200; read-back shows HS256 **revoked**, ES256 **in_use**. Not deleted.
+- Old-key matrix after revocation: REST (as apikey + Bearer) **401**; Auth admin with new publishable key + old Bearer **401**; REST with new publishable key + old Bearer **401**; Storage with old Bearer **401**.
+- New-key checks: server key → REST 200 and Storage 200; publishable → Auth settings 200 and anonymous products read 200. One server-key REST call immediately after the PATCH returned 503 and four retries over the next minute returned 200 (config reload).
+- Original production `roof-viz.vercel.app`: `/` 200, `/login` 200, unauthenticated `/api/billing/usage` 401.
+- Any session signed with the HS256 secret must sign in again. Sessions issued since March 2026 use ES256.
+- Still open: access-log review (Supabase log retention will not reach back to the exposure, so historical misuse cannot be ruled out from logs). Remove `SUPABASE_ACCESS_TOKEN` from Doppler and delete the token in Supabase when the cutover no longer needs it.
+
+## Original plan for this step (kept for reference)
 
 The current [Supabase incident-recovery guide](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) explicitly requires revoking the legacy JWT secret when a legacy service-role key leaked. A legacy API key is also a signed JWT; API-key deactivation and signing-key trust are separate controls. Do not treat the tested gateway rejection as verification that the legacy signing secret is revoked.
 
