@@ -54,7 +54,7 @@ export default function SignupPage() {
         <Link href="/" className="inline-flex w-fit items-center gap-3 rounded-md text-xl font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"><House className="size-6" aria-hidden="true" /> ExteriorViz</Link>
         <div className="max-w-md py-16">
           <p className="text-4xl font-semibold leading-tight tracking-tight xl:text-5xl">Help homeowners see what comes next.</p>
-          <p className="mt-6 text-lg leading-relaxed text-slate-200">Bring roofing, window, and door options into the same conversation. Create a workspace for your products, previews, and team.</p>
+          <p className="mt-6 text-lg leading-relaxed text-slate-200">Bring roofing and siding options into the same conversation. Create a workspace for your products, previews, and team.</p>
         </div>
         <p className="text-sm text-slate-300">One home. More possibilities.</p>
       </aside>

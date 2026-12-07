@@ -113,10 +113,10 @@ async function getAnalytics() {
   }
 
   // Most popular products (top 5)
-  const allVizProducts = await fetchAllRows<{ product_id: string; products: unknown }>(() =>
+  const allVizProducts = await fetchAllRows<{ product_id: string; products: unknown; siding?: unknown }>(() =>
     adminSupabase
       .from('visualizations')
-      .select('product_id, products(id, name, brand, color)')
+      .select('product_id, products!product_id(id, name, brand, color), siding:products!secondary_product_id(id, name, brand, color)')
       .eq('tenant_id', tenantId)
       .eq('status', 'completed')
       .order('created_at', { ascending: true })
@@ -126,13 +126,15 @@ async function getAnalytics() {
   const productCounts: Record<string, { name: string; brand: string; color: string; count: number }> = {};
   if (allVizProducts) {
     for (const v of allVizProducts) {
-      const pid = v.product_id;
-      const product = v.products as unknown as { id: string; name: string; brand: string; color: string } | null;
-      if (!product) continue;
-      if (!productCounts[pid]) {
-        productCounts[pid] = { name: product.name, brand: product.brand, color: product.color, count: 0 };
+      // Roof + siding renders count toward both products.
+      const used = [v.products, v.siding] as unknown as ({ id: string; name: string; brand: string; color: string } | null | undefined)[];
+      for (const product of used) {
+        if (!product) continue;
+        if (!productCounts[product.id]) {
+          productCounts[product.id] = { name: product.name, brand: product.brand, color: product.color, count: 0 };
+        }
+        productCounts[product.id].count++;
       }
-      productCounts[pid].count++;
     }
   }
   const popularProducts = Object.values(productCounts)

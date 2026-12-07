@@ -12,9 +12,21 @@ import { Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import type { Product, ProductCategory } from '@/types';
-import { CATEGORY_LABELS } from '@/types';
+import { CATEGORY_LABELS, ENABLED_CATEGORIES, SIDING_MATERIAL_OPTIONS, SIDING_PROFILE_LABELS, type SidingProfile } from '@/types';
 
-const CATEGORY_OPTIONS: ProductCategory[] = ['roofing', 'window', 'sliding_glass_door', 'entry_door'];
+// Only categories currently offered (windows/doors are switched off).
+const CATEGORY_OPTIONS: ProductCategory[] = [...ENABLED_CATEGORIES];
+const SIDING_MATERIAL_LABELS: Record<(typeof SIDING_MATERIAL_OPTIONS)[number], string> = {
+  'fiber-cement': 'Fiber cement',
+  'engineered-wood': 'Engineered wood',
+  vinyl: 'Vinyl',
+  metal: 'Metal (steel/aluminum)',
+  wood: 'Wood',
+};
+const NAME_PLACEHOLDER: Partial<Record<ProductCategory, string>> = {
+  roofing: 'e.g., Timberline HDZ - Charcoal',
+  siding: 'e.g., HardiePlank Lap - Evening Blue',
+};
 
 const GLASS_TYPES = ['clear', 'low-e', 'tinted', 'frosted', 'decorative', 'tempered', 'impact-resistant'] as const;
 const GRID_PATTERNS = ['none', 'colonial', 'prairie', 'diamond', 'custom'] as const;
@@ -157,7 +169,7 @@ export function ProductForm({ product, defaultCategory = 'roofing', onSubmit, on
         <Label htmlFor="name">Product Name</Label>
         <Input
           id="name"
-          placeholder="e.g., 400 Series Double-Hung Window"
+          placeholder={NAME_PLACEHOLDER[category] ?? 'e.g., 400 Series Double-Hung Window'}
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
@@ -190,16 +202,28 @@ export function ProductForm({ product, defaultCategory = 'roofing', onSubmit, on
 
         <div className="space-y-2">
           <Label>{category === 'roofing' ? 'Roof style' : 'Material'}</Label>
-          <Select value={category === 'roofing' ? style : material} onValueChange={(v) => category === 'roofing' ? setStyle(v ?? '') : setMaterial(v ?? '')}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select material" />
-            </SelectTrigger>
-            <SelectContent>
-              {(category === 'roofing' ? ROOF_STYLES : FRAME_MATERIALS).map((m) => (
-                <SelectItem key={m} value={category === 'roofing' ? m : m.toLowerCase()}>{m}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {category === 'roofing' ? (
+            <Select value={style} onValueChange={(v) => setStyle(v ?? '')}>
+              <SelectTrigger><SelectValue placeholder="Select style" /></SelectTrigger>
+              <SelectContent>
+                {ROOF_STYLES.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          ) : category === 'siding' ? (
+            <Select value={material} onValueChange={(v) => setMaterial(v ?? '')}>
+              <SelectTrigger><SelectValue placeholder="Select material" /></SelectTrigger>
+              <SelectContent>
+                {SIDING_MATERIAL_OPTIONS.map((m) => <SelectItem key={m} value={m}>{SIDING_MATERIAL_LABELS[m]}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Select value={material} onValueChange={(v) => setMaterial(v ?? '')}>
+              <SelectTrigger><SelectValue placeholder="Select material" /></SelectTrigger>
+              <SelectContent>
+                {FRAME_MATERIALS.map((m) => <SelectItem key={m} value={m.toLowerCase()}>{m}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
         </div>
       </div>
 
@@ -214,12 +238,32 @@ export function ProductForm({ product, defaultCategory = 'roofing', onSubmit, on
         />
       </div>
 
-      <div className="space-y-2"><Label htmlFor="product-line">Product line (optional)</Label><Input id="product-line" value={line} onChange={(e) => setLine(e.target.value)} placeholder="e.g., Timberline HDZ, Acclaim" /></div>
+      <div className="space-y-2"><Label htmlFor="product-line">Product line (optional)</Label><Input id="product-line" value={line} onChange={(e) => setLine(e.target.value)} placeholder={category === 'siding' ? 'e.g., HardiePlank, SmartSide' : 'e.g., Timberline HDZ, Acclaim'} /></div>
       {/* Category-specific attribute fields */}
       {category !== 'roofing' && <div className="space-y-3 rounded-lg border border-brand-peach/20 bg-brand-peach-light/30 p-3">
         <p className="text-sm font-medium text-brand-brown/70">
           {CATEGORY_LABELS[category]} Attributes
         </p>
+
+        {category === 'siding' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Profile</Label>
+              <Select value={(attributes.profile as string) || ''} onValueChange={(v) => updateAttr('profile', v ?? '')}>
+                <SelectTrigger className="h-9"><SelectValue placeholder="Select profile" /></SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(SIDING_PROFILE_LABELS) as SidingProfile[]).map((profile) => (
+                    <SelectItem key={profile} value={profile}>{SIDING_PROFILE_LABELS[profile]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="color-description" className="text-xs">Color in plain words</Label>
+              <Input id="color-description" className="h-9" placeholder="e.g., deep navy blue" value={(attributes.colorDescription as string) || ''} onChange={(e) => updateAttr('colorDescription', e.target.value)} />
+            </div>
+          </div>
+        )}
 
         {category === 'window' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

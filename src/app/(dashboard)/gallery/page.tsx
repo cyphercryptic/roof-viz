@@ -23,6 +23,8 @@ import NextImage from 'next/image';
 
 interface VisualizationWithProduct extends Visualization {
   products: Product;
+  /** Siding rendered together with the roof (roof + siding visualizations). */
+  siding?: Product | null;
 }
 
 interface Project {
@@ -34,6 +36,17 @@ interface Project {
 }
 
 type View = 'projects' | 'detail';
+
+/** Display helpers: roof + siding renders name both products. */
+function vizName(v: { products?: Product | null; siding?: Product | null }): string | undefined {
+  return v.siding ? `${v.products?.name ?? 'Roof'} + ${v.siding.name}` : v.products?.name;
+}
+function vizColor(v: { products?: Product | null; siding?: Product | null }): string | undefined {
+  return v.siding ? `${v.products?.color ?? ''} + ${v.siding.color}` : v.products?.color;
+}
+function vizBrand(v: { products?: Product | null; siding?: Product | null }): string | undefined {
+  return v.siding ? 'Roof + Siding' : v.products?.brand;
+}
 
 export default function GalleryPage() {
   const [visualizations, setVisualizations] = useState<VisualizationWithProduct[]>([]);
@@ -81,7 +94,7 @@ export default function GalleryPage() {
       setPlan(sub?.plan || '');
       const rows: VisualizationWithProduct[] = [];
       for (let start = 0; ; start += 500) {
-        let query = supabase.from('visualizations').select('*, products(*)').eq('tenant_id', profile.tenant_id)
+        let query = supabase.from('visualizations').select('*, products!product_id(*), siding:products!secondary_product_id(*)').eq('tenant_id', profile.tenant_id)
           .order('created_at', { ascending: false }).order('id', { ascending: false }).range(start, start + 499);
         if (profile.role !== 'admin' && profile.role !== 'owner') query = query.eq('created_by', profile.id);
         const { data, error } = await query;
@@ -170,7 +183,10 @@ export default function GalleryPage() {
         (v) =>
           v.products?.name?.toLowerCase().includes(q) ||
           v.products?.brand?.toLowerCase().includes(q) ||
-          v.products?.color?.toLowerCase().includes(q)
+          v.products?.color?.toLowerCase().includes(q) ||
+          v.siding?.name?.toLowerCase().includes(q) ||
+          v.siding?.brand?.toLowerCase().includes(q) ||
+          v.siding?.color?.toLowerCase().includes(q)
       )
     );
   }, [projects, searchQuery]);
@@ -361,14 +377,14 @@ export default function GalleryPage() {
               <div className="flex items-center gap-2">
                 <div className="h-3 w-3 rounded-full bg-brand-orange" />
                 <div>
-                  <p className="font-medium text-sm">{compareA.products?.name}</p>
-                  <p className="text-xs text-brand-brown/50">{compareA.products?.color}</p>
+                  <p className="font-medium text-sm">{vizName(compareA)}</p>
+                  <p className="text-xs text-brand-brown/50">{vizColor(compareA)}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <div>
-                  <p className="font-medium text-sm text-right">{compareB.products?.name}</p>
-                  <p className="text-xs text-brand-brown/50 text-right">{compareB.products?.color}</p>
+                  <p className="font-medium text-sm text-right">{vizName(compareB)}</p>
+                  <p className="text-xs text-brand-brown/50 text-right">{vizColor(compareB)}</p>
                 </div>
                 <div className="h-3 w-3 rounded-full bg-brand-brown" />
               </div>
@@ -386,7 +402,7 @@ export default function GalleryPage() {
             return (
               <button
                 type="button"
-                aria-label={`Open ${viz.products?.name || 'preview'}`}
+                aria-label={`Open ${vizName(viz) || 'preview'}`}
                 key={viz.id}
                 onClick={() =>
                   compareMode
@@ -405,7 +421,7 @@ export default function GalleryPage() {
                 <div className="relative aspect-[4/3] bg-brand-peach-light">
                   <NextImage
                     src={getImageUrl('visualizations', viz.result_image_path!)}
-                    alt={`${viz.products?.name} visualization`}
+                    alt={`${vizName(viz)} visualization`}
                     fill
                     className="object-cover"
                     unoptimized
@@ -419,8 +435,8 @@ export default function GalleryPage() {
                   )}
                 </div>
                 <div className="p-2 bg-white">
-                  <p className="font-medium text-xs truncate">{viz.products?.color}</p>
-                  <p className="text-[11px] text-brand-brown/40 truncate">{viz.products?.brand}</p>
+                  <p className="font-medium text-xs truncate">{vizColor(viz)}</p>
+                  <p className="text-[11px] text-brand-brown/40 truncate">{vizBrand(viz)}</p>
                 </div>
               </button>
             );
@@ -439,9 +455,9 @@ export default function GalleryPage() {
                 {shareUrl && <div className="rounded-lg border border-brand-peach p-3"><label htmlFor="share-link" className="text-sm font-medium">Homeowner share link</label><Input id="share-link" readOnly value={shareUrl} onFocus={event => event.target.select()} className="mt-2" /><a href={shareUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm text-brand-orange underline">Open shared preview</a></div>}
                 <div className="flex justify-between items-center px-1">
                   <div>
-                    <p className="font-medium">{selectedViz.products?.name}</p>
+                    <p className="font-medium">{vizName(selectedViz)}</p>
                     <p className="text-sm text-brand-brown/50">
-                      {selectedViz.products?.brand} - {selectedViz.products?.color}
+                      {vizBrand(selectedViz)} - {vizColor(selectedViz)}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -534,8 +550,8 @@ export default function GalleryPage() {
         <h1 className="text-2xl font-bold">Visualization Gallery</h1>
         <p className="text-brand-brown/50">
           {profile?.role === 'admin' || profile?.role === 'owner'
-            ? 'Roofing, window and door previews for your team'
-            : 'Your roofing, window and door previews'}
+            ? 'Roofing and siding previews for your team'
+            : 'Your roofing and siding previews'}
         </p>
       </div>
 

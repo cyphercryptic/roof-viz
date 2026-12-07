@@ -21,24 +21,24 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: 'ExteriorViz — Roofing, Window & Door Visualization',
+    default: 'ExteriorViz — Roofing & Siding Visualization',
     template: '%s | ExteriorViz',
   },
   description:
-    'Preview roofing, windows and doors on a real home photo. One workspace for your product catalog, visualizations and customer presentations.',
+    'Preview new roofing and siding on a real home photo. One workspace for your product catalog, visualizations and customer presentations.',
   metadataBase: new URL(getSiteUrl()),
   openGraph: {
-    title: 'ExteriorViz — Roofing, Window & Door Visualization',
+    title: 'ExteriorViz — Roofing & Siding Visualization',
     description:
-      'Help homeowners explore roofing, window and door options with AI previews of their own home.',
+      'Help homeowners explore roofing and siding options with AI previews of their own home.',
     siteName: 'ExteriorViz',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'ExteriorViz — Roofing, Window & Door Visualization',
+    title: 'ExteriorViz — Roofing & Siding Visualization',
     description:
-      'Help homeowners explore roofing, window and door options with AI previews of their own home.',
+      'Help homeowners explore roofing and siding options with AI previews of their own home.',
   },
   icons: {
     icon: '/favicon.svg',

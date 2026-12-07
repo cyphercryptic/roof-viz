@@ -40,7 +40,7 @@ export function SetupCompany(props: { companyName: string; fullName: string }) {
       <div className="mt-8 rounded-2xl border border-brand-peach/40 bg-white p-7 shadow-sm">
         <Building2 className="h-8 w-8 text-brand-orange mb-5" />
         <h1 className="text-2xl font-semibold text-brand-brown">Set up your workspace</h1>
-        <p className="text-sm text-brand-brown/65 mt-2 mb-6">One place for your roofing, window and door projects.</p>
+        <p className="text-sm text-brand-brown/65 mt-2 mb-6">One place for your roofing and siding projects.</p>
         <p className="flex items-center gap-2 text-sm text-emerald-700 mb-6"><Check className="h-4 w-4" />Your email is verified</p>
         <form onSubmit={submit} className="space-y-5">
           <div className="space-y-2"><Label htmlFor="company">Company name</Label><Input id="company" value={companyName} onChange={e => setCompanyName(e.target.value)} required maxLength={100} autoComplete="organization" /></div>

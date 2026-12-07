@@ -25,7 +25,8 @@ export default async function SharePage({ params }: SharePageProps) {
       *,
       visualizations (
         *,
-        products (*)
+        products!product_id (*),
+        siding:products!secondary_product_id (*)
       )
     `)
     .eq('token', token)
@@ -44,6 +45,7 @@ export default async function SharePage({ params }: SharePageProps) {
   const viz = link.visualizations;
   if (!viz || viz.tenant_id !== link.tenant_id || viz.status !== 'completed'
     || (viz.products && viz.products.tenant_id !== link.tenant_id)
+    || (viz.siding && viz.siding.tenant_id !== link.tenant_id)
     || !isTenantMediaPath(viz.original_image_path, link.tenant_id)
     || !isTenantMediaPath(viz.result_image_path, link.tenant_id)) {
     notFound();
@@ -91,9 +93,9 @@ export default async function SharePage({ params }: SharePageProps) {
     <SharePageClient
       beforeUrl={beforeData.signedUrl}
       afterUrl={afterData.signedUrl}
-      productName={viz.products?.name || 'Exterior Product'}
-      productBrand={viz.products?.brand || ''}
-      productColor={viz.products?.color || ''}
+      productName={viz.siding ? `${viz.products?.name || 'Roof'} + ${viz.siding.name}` : viz.products?.name || 'Exterior Product'}
+      productBrand={viz.siding ? [viz.products?.brand, viz.siding.brand].filter(Boolean).join(' + ') : viz.products?.brand || ''}
+      productColor={viz.siding ? `${viz.products?.color || ''} + ${viz.siding.color}` : viz.products?.color || ''}
       customerName={viz.customer_name}
       companyName={tenant?.name || 'ExteriorViz'}
       whiteLabel={isWhiteLabel}

@@ -26,7 +26,7 @@ async function run({enqueueFailure=false,dispatchFailure=false}={}){
     '@/lib/supabase/server':{createClient:async()=>db},'@/lib/supabase/admin':{createAdminClient:()=>db},
     '@sentry/nextjs':{captureException(){}},
     '@/lib/gemini':{ContentRefusedError:class extends Error{},fetchProductReference:async()=>null,generateProductVisualization:async()=>Buffer.from('result')},
-    '@/lib/prompts':{buildPrompt:()=>''},'@/lib/master-products':{MASTER_PRODUCTS:[]},'@/types':{normalizeProduct:p=>p},
+    '@/lib/prompts':{buildPrompt:()=>'',buildRoofSidingPrompt:()=>''},'@/lib/master-products':{MASTER_PRODUCTS:[]},'@/types':{normalizeProduct:p=>p,ALL_CATEGORIES:['roofing','siding','window','sliding_glass_door','entry_door'],ENABLED_CATEGORIES:['roofing','siding'],isEnabledCategory:c=>['roofing','siding'].includes(c),isExteriorOnlyCategory:c=>c==='roofing'||c==='siding'},
     '@/lib/security-policy':{isTenantMediaPath:()=>true},'@/lib/product-images':{getProductImageUrl:()=>null,extractProductLine:()=>''},
     '@/lib/usage':{checkUsage:async()=>({allowed:true}),recordUsage:async()=>{usageCalls++;if(dispatchFailure)throw Error('unexpected dispatch fault');}},
     '@/lib/rate-limit':{checkRateLimit:async()=>({allowed:true}),RATE_LIMITS:{visualize:{}}},

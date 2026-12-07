@@ -1,5 +1,7 @@
 import type { ProductCategory, ProductAttributes } from '@/types';
 import { MASTER_PRODUCTS as OPENING_PRODUCTS } from '@/lib/window-products';
+import { SIDING_PRODUCTS } from '@/lib/siding-products';
+import { SIDING_PROFILE_LABELS } from '@/types';
 
 // Master product catalog — pre-built database of roofing products
 // Admins select which ones to enable for their company
@@ -386,6 +388,14 @@ export interface MasterProduct {
 
 export const MASTER_PRODUCTS: MasterProduct[] = [
   ...ROOF_PRODUCTS.map((product) => ({ ...product, name: `${product.line} - ${product.color}`, category: 'roofing' as const, attributes: {} })),
+  ...SIDING_PRODUCTS.map(({ profile, hex, colorDescription, ...product }) => ({
+    ...product,
+    name: `${product.line} - ${product.color}`,
+    category: 'siding' as const,
+    style: SIDING_PROFILE_LABELS[profile],
+    attributes: { profile, hex, colorDescription },
+  })),
+  // Windows and doors stay in the master list; ENABLED_CATEGORIES hides them.
   ...OPENING_PRODUCTS.map((product) => ({ ...product, style: '' })),
 ];
 

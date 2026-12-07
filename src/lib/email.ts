@@ -62,7 +62,7 @@ export async function sendInviteEmail({
           <td style="padding:40px;">
             <h1 style="margin:0 0 16px;font-size:22px;color:#3b2314;">You've been invited!</h1>
             <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#5c4033;">
-              <strong>${escapeHtml(inviterName)}</strong> has invited you to join <strong>${escapeHtml(companyName)}</strong> as ${roleLabel} on ExteriorViz &mdash; the visualization workspace for roofing, windows and doors.
+              <strong>${escapeHtml(inviterName)}</strong> has invited you to join <strong>${escapeHtml(companyName)}</strong> as ${roleLabel} on ExteriorViz &mdash; the visualization workspace for roofing and siding.
             </p>
             <table cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
               <tr><td style="background-color:#e8632b;border-radius:8px;padding:14px 32px;text-align:center;">
@@ -140,12 +140,12 @@ export async function sendWelcomeEmail({
           <td style="padding:40px;">
             <h1 style="margin:0 0 16px;font-size:22px;color:#3b2314;">Welcome aboard, ${escapeHtml(firstName)}!</h1>
             <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#5c4033;">
-              Your account for <strong>${escapeHtml(companyName)}</strong> is all set. You can now create roofing, window and door concept previews for homeowners.
+              Your account for <strong>${escapeHtml(companyName)}</strong> is all set. You can now create roofing and siding concept previews for homeowners.
             </p>
             <h2 style="margin:0 0 12px;font-size:16px;color:#3b2314;">Get started in 3 steps:</h2>
             <ol style="margin:0 0 24px;padding-left:20px;font-size:14px;line-height:1.8;color:#5c4033;">
               <li>Upload a photo of a home</li>
-              <li>Choose a roof, window or door product</li>
+              <li>Choose a roofing or siding product (or both)</li>
               <li>Compare the result with the original photo</li>
             </ol>
             <table cellpadding="0" cellspacing="0" style="margin:0 0 24px;">

@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     // 4. Fetch visualization with product data
     const { data: visualization, error: vizError } = await adminSupabase
       .from('visualizations')
-      .select('*, product:products(*)')
+      .select('*, product:products!product_id(*), siding:products!secondary_product_id(*)')
       .eq('id', visualization_id)
       .eq('tenant_id', profile.tenant_id)
       .single();
@@ -74,7 +74,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Visualization not found' }, { status: 404 });
     }
 
-    if (visualization.product && visualization.product.tenant_id !== profile.tenant_id) {
+    if ((visualization.product && visualization.product.tenant_id !== profile.tenant_id)
+      || (visualization.siding && visualization.siding.tenant_id !== profile.tenant_id)) {
       return NextResponse.json({ error: 'Visualization product is unavailable.' }, { status: 404 });
     }
 
@@ -138,6 +139,7 @@ export async function POST(request: NextRequest) {
       resultImage: resultImageBytes,
       logoImage: logoBytes,
       product: visualization.product,
+      sidingProduct: visualization.siding ?? null,
     });
 
     const filename = `proposal-${visualization_id}.pdf`;

@@ -3,7 +3,7 @@ import { SUPPORT_EMAIL } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
-  description: 'ExteriorViz Terms of Service for AI roof, window, and door previews.',
+  description: 'ExteriorViz Terms of Service for AI roof and siding previews.',
 };
 
 export default function TermsOfServicePage() {
@@ -22,7 +22,7 @@ export default function TermsOfServicePage() {
 
         <h2>2. Description of Service</h2>
         <p>
-          ExteriorViz helps home-improvement professionals explore roof, window, and door
+          ExteriorViz helps home-improvement professionals explore roof and siding
           options using AI previews of property photos. Your organization can manage products,
           generate previews, and use the collaboration and sharing features included in its plan.
         </p>
@@ -82,7 +82,7 @@ export default function TermsOfServicePage() {
           <li>Scrape, crawl, or use automated means to access the Service or extract data from it.</li>
           <li>Attempt to reverse-engineer, decompile, or disassemble any part of the Service.</li>
           <li>Interfere with or disrupt the integrity or performance of the Service.</li>
-          <li>Use the Service for any purpose other than its intended use as a roof, window, and door visualization tool.</li>
+          <li>Use the Service for any purpose other than its intended use as a roof and siding visualization tool.</li>
           <li>Resell, redistribute, or sublicense access to the Service without our written consent.</li>
         </ul>
 

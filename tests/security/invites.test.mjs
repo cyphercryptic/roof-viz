@@ -8,7 +8,9 @@ import { z } from 'zod';
 function compile(source) {
   return ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 }
-const validationContext = { exports: {}, require: () => ({ z }) };
+const typesContext = { exports: {}, require: () => ({}) };
+vm.runInNewContext(compile(await readFile(new URL('../../src/types/index.ts', import.meta.url), 'utf8')), typesContext);
+const validationContext = { exports: {}, require: (id) => id === '@/types' ? typesContext.exports : { z } };
 vm.runInNewContext(compile(await readFile(new URL('../../src/lib/validation.ts', import.meta.url), 'utf8')), validationContext);
 const sources = Object.fromEntries(await Promise.all(['send', 'accept'].map(async (route) => [route,
   compile(await readFile(new URL(`../../src/app/api/invite/${route}/route.ts`, import.meta.url), 'utf8'))])));

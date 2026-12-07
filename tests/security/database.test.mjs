@@ -266,5 +266,45 @@ test('database security boundaries', async (t) => {
     assert.equal((await asService(()=>db.query('SELECT metering_is_healthy($1) healthy',[A]))).rows[0].healthy,false);
     await asUser(U,()=>assert.rejects(job(A,U,PA),/requires reconciliation/));
   });
+  // 024: siding category and roof + siding (secondary_product_id) on tenant B, which has no metering state.
+  await db.exec(await migration('024_siding_and_roof_siding.sql'));
+  const SA = '20000000-0000-4000-8000-000000000011';
+  const SB = '20000000-0000-4000-8000-000000000012';
+  const RB2 = '20000000-0000-4000-8000-000000000013';
+  const W = '10000000-0000-4000-8000-000000000004'; // fresh tenant-B owner (V became a demo user earlier)
+  await db.exec(`
+    INSERT INTO auth.users(id,email,email_confirmed_at) VALUES ('${W}','owner-b2@example.test',now());
+    INSERT INTO profiles(id,tenant_id,full_name,role) VALUES ('${W}','${B}','B2','owner');
+    INSERT INTO products(id,tenant_id,name,brand,color,category) VALUES
+      ('${SA}','${A}','Siding A','James Hardie','Arctic White','siding'),
+      ('${SB}','${B}','Siding B','James Hardie','Iron Gray','siding'),
+      ('${RB2}','${B}','Roof B2','GAF','Charcoal','roofing');
+    UPDATE subscriptions SET plan='pro',status='active',visualization_limit=-1,current_period_start=now()-interval '1 day',current_period_end=now()+interval '1 month' WHERE tenant_id='${B}';
+  `);
+  const pairJob = (secondary, { product = PB, category = 'roofing', perspective = 'exterior' } = {}) => db.query(
+    'INSERT INTO visualizations(tenant_id,created_by,product_id,secondary_product_id,category,perspective,original_image_path,status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
+    [B, W, product, secondary, category, perspective, `${B}/photo/original.png`, 'processing']);
+  await t.test('024 accepts siding products and keeps hidden categories valid in the schema', async () => {
+    assert.equal((await db.query(`SELECT category FROM products WHERE id='${SB}'`)).rows[0].category, 'siding');
+    await assert.rejects(db.query(`INSERT INTO products(tenant_id,name,brand,color,category) VALUES ('${B}','x','x','x','gutters')`), /products_unified_category_check/);
+    await db.query(`INSERT INTO products(tenant_id,name,brand,color,category) VALUES ('${B}','w','w','w','window')`);
+  });
+  let pairId;
+  await t.test('roof + siding job binds a same-tenant siding product', async () => {
+    pairId = (await asUser(W, () => pairJob(SB))).rows[0].id;
+    assert.equal((await db.query('SELECT secondary_product_id FROM visualizations WHERE id=$1', [pairId])).rows[0].secondary_product_id, SB);
+    await asUser(W, () => pairJob(null, { product: SB, category: 'siding' }));
+  });
+  await t.test('roof + siding job rejects another tenant, non-siding or duplicate second products', async () => {
+    await asUser(W, () => assert.rejects(pairJob(SA), /Invalid visualization tenant data/));
+    await asUser(W, () => assert.rejects(pairJob(RB2), /Invalid visualization tenant data/));
+    await asUser(W, () => assert.rejects(pairJob(PB), /Invalid visualization tenant data|visualizations_secondary_product_check/));
+    await asUser(W, () => assert.rejects(pairJob(SB, { product: SB, category: 'siding' }), /visualizations_secondary_product_check/));
+  });
+  await t.test('siding is exterior-only and a trusted update cannot re-point the pair across tenants', async () => {
+    await asUser(W, () => assert.rejects(pairJob(null, { product: SB, category: 'siding', perspective: 'interior' }), /visualizations_perspective_check/));
+    await asService(() => assert.rejects(db.query('UPDATE visualizations SET secondary_product_id=$1 WHERE id=$2', [SA, pairId]), /Invalid visualization tenant data/));
+    await asUser(W, () => assert.rejects(db.query('UPDATE visualizations SET secondary_product_id=NULL WHERE id=$1', [pairId]), /permission denied/));
+  });
   await db.close();
 });

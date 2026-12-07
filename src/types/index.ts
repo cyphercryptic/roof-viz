@@ -1,6 +1,26 @@
 export type UserRole = 'owner' | 'admin' | 'rep' | 'demo';
 export type VisualizationStatus = 'pending' | 'processing' | 'completed' | 'failed';
-export type ProductCategory = 'roofing' | 'window' | 'sliding_glass_door' | 'entry_door';
+export type ProductCategory = 'roofing' | 'siding' | 'window' | 'sliding_glass_door' | 'entry_door';
+
+/** Every category the data model understands (matches the database constraint). */
+export const ALL_CATEGORIES = ['roofing', 'siding', 'window', 'sliding_glass_door', 'entry_door'] as const satisfies readonly ProductCategory[];
+
+/**
+ * Categories offered for new catalog products and new renders. Windows and doors
+ * are built but switched off while the product focuses on roofing + siding; add
+ * them back here (and nowhere else) to re-enable them.
+ */
+export const ENABLED_CATEGORIES = ['roofing', 'siding'] as const satisfies readonly ProductCategory[];
+export type EnabledCategory = (typeof ENABLED_CATEGORIES)[number];
+
+export function isEnabledCategory(category: string | null | undefined): category is EnabledCategory {
+  return (ENABLED_CATEGORIES as readonly string[]).includes(category ?? '');
+}
+
+/** Roof and siding replacements are exterior-only edits. */
+export function isExteriorOnlyCategory(category: ProductCategory): boolean {
+  return category === 'roofing' || category === 'siding';
+}
 export type Perspective = 'exterior' | 'interior';
 
 export interface Tenant {
@@ -26,6 +46,16 @@ export interface Profile {
 }
 
 // Category-specific attribute interfaces
+export type SidingProfile = 'lap' | 'dutch-lap' | 'board-and-batten' | 'vertical' | 'shake' | 'beaded';
+
+export interface SidingAttributes {
+  profile?: SidingProfile;
+  /** Plain-language color for the image model, e.g. "deep navy blue". */
+  colorDescription?: string;
+  /** Approximate swatch color for catalog display. */
+  hex?: string;
+}
+
 export interface WindowAttributes {
   windowType?: 'double-hung' | 'casement' | 'bay' | 'bow' | 'picture' | 'awning' | 'sliding' | 'hopper' | 'garden' | 'egress';
   glassType?: 'clear' | 'low-e' | 'tinted' | 'frosted' | 'decorative' | 'tempered' | 'impact-resistant';
@@ -64,7 +94,7 @@ export interface EntryDoorAttributes {
   peephole?: boolean;
 }
 
-export type ProductAttributes = WindowAttributes | SlidingDoorAttributes | EntryDoorAttributes;
+export type ProductAttributes = SidingAttributes | WindowAttributes | SlidingDoorAttributes | EntryDoorAttributes;
 
 export interface Product {
   id: string;
@@ -131,6 +161,7 @@ export interface Invite {
 // Category display helpers
 export const CATEGORY_LABELS: Record<ProductCategory, string> = {
   roofing: 'Roofing',
+  siding: 'Siding',
   window: 'Windows',
   sliding_glass_door: 'Patio Doors',
   entry_door: 'Entry Doors',
@@ -140,6 +171,17 @@ export const PERSPECTIVE_LABELS: Record<Perspective, string> = {
   exterior: 'Exterior',
   interior: 'Interior',
 };
+
+export const SIDING_PROFILE_LABELS: Record<SidingProfile, string> = {
+  lap: 'Lap (clapboard)',
+  'dutch-lap': 'Dutch lap',
+  'board-and-batten': 'Board and batten',
+  vertical: 'Vertical panel',
+  shake: 'Shake / shingle',
+  beaded: 'Beaded lap',
+};
+
+export const SIDING_MATERIAL_OPTIONS = ['fiber-cement', 'engineered-wood', 'vinyl', 'metal', 'wood'] as const;
 
 export const MATERIAL_OPTIONS = [
   'fibrex',
@@ -151,6 +193,12 @@ export const MATERIAL_OPTIONS = [
   'steel',
   'clad-wood',
 ] as const;
+
+/** Approximate display color stored on siding products (attributes.hex). */
+export function productSwatchHex(product: Pick<Product, 'attributes'>): string | null {
+  const hex = (product.attributes as SidingAttributes | null)?.hex;
+  return typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex) ? hex : null;
+}
 
 /** Normalize rows created before the unified catalog migration. */
 export function normalizeProduct(product: Product): Product {

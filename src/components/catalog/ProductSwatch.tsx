@@ -17,18 +17,29 @@ interface ProductSwatchProps {
   className?: string;
   /** Override sizes hint for Next.js Image optimization */
   sizes?: string;
+  /** Approximate product color (siding catalog) used when no photo exists. */
+  hex?: string | null;
+}
+
+/** Solid siding color with faint horizontal course lines. */
+function sidingBackground(hex: string | null | undefined, color: string): string {
+  const base = hex || null;
+  const lines = 'repeating-linear-gradient(180deg, transparent 0 5px, rgba(0,0,0,0.14) 5px 6px)';
+  return base ? `${lines}, ${base}` : `${lines}, ${getFrameGradient(color)}`;
 }
 
 /**
  * Renders a product swatch — tries to load the actual manufacturer photo first,
  * falls back to the CSS gradient swatch if the image fails or isn't available.
  */
-export function ProductSwatch({ category = 'roofing', brand, line, color, swatchUrl, className = '', sizes = '(max-width: 768px) 96px, 128px' }: ProductSwatchProps) {
+export function ProductSwatch({ category = 'roofing', brand, line, color, swatchUrl, className = '', sizes = '(max-width: 768px) 96px, 128px', hex }: ProductSwatchProps) {
   const catalogImageUrl = category === 'roofing' ? getProductImageUrl(brand, line, color) : null;
   const imageUrl = swatchUrl || catalogImageUrl;
   const [imgFailed, setImgFailed] = useState(false);
 
-  const gradient = category === 'roofing' ? getShingleGradient(color) : getFrameGradient(color);
+  const gradient = category === 'roofing'
+    ? getShingleGradient(color)
+    : category === 'siding' ? sidingBackground(hex, color) : getFrameGradient(color);
 
   if (imageUrl && !imgFailed) {
     return (

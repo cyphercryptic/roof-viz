@@ -28,7 +28,7 @@ export default function PrivacyPolicyPage() {
         </p>
         <h3>Uploaded Photos</h3>
         <p>
-          We collect the property photographs you upload, the roof, window, or door options you
+          We collect the property photographs you upload, the roof or siding options you
           select, and generated previews. We also store optional customer names and property
           addresses you enter. This content is associated with your organization’s workspace.
         </p>
@@ -48,7 +48,7 @@ export default function PrivacyPolicyPage() {
         <h2>2. How We Use Information</h2>
         <p>We use the information we collect to:</p>
         <ul>
-          <li>Provide, operate, and maintain the Service, including generating AI previews of roofs, windows, and doors.</li>
+          <li>Provide, operate, and maintain the Service, including generating AI previews of roofs and siding.</li>
           <li>Process transactions and manage your subscription.</li>
           <li>Communicate with you about your account, updates, and support requests.</li>
           <li>Analyze usage patterns to improve the Service and develop new features.</li>
@@ -154,7 +154,7 @@ export default function PrivacyPolicyPage() {
 
         <h2>9. Children&apos;s Privacy</h2>
         <p>
-          The Service is designed for use by roofing, window, and door professionals and is not intended for
+          The Service is designed for use by roofing and siding professionals and is not intended for
           individuals under the age of 18. We do not knowingly collect personal information
           from children. If we learn that we have collected data from a person under 18, we
           will take steps to delete that information promptly.

@@ -65,18 +65,20 @@ function modules(mocks = {}) {
 
   let calls = 0;
   let mode = 'jpeg';
-  const provider = modules({ '@google/generative-ai': { GoogleGenerativeAI: class {
-    getGenerativeModel() { return { generateContent: async () => {
+  const provider = modules({ '@google/genai': { GoogleGenAI: class {
+    constructor() { this.models = { generateContent: async () => {
       calls++;
       if (mode === '400') throw Object.assign(new Error('Invalid request'), { status: 400 });
+      if (mode === '402') throw Object.assign(new Error('Your prepayment credits are depleted'), { status: 402 });
       if (mode === '429' && calls === 1) throw Object.assign(new Error('Busy'), { status: 429 });
       const format = mode === 'webp' ? 'webp' : 'jpeg';
-      return { response: { candidates: [{ content: { parts: [{ inlineData: { mimeType: `image/${format}`, data: valid[format].toString('base64') } }] } }] } };
+      return { candidates: [{ content: { parts: [{ inlineData: { mimeType: `image/${format}`, data: valid[format].toString('base64') } }] } }] };
     } }; }
   } } })('src/lib/gemini.ts');
-  const generate = (source = valid.png) => provider.generateProductVisualization({ houseImage: source, prompt: 'test', category: 'window' });
+  const generate = (source = valid.png) => provider.generateProductVisualization({ houseImage: source, prompt: 'test' });
   for (mode of ['jpeg', 'webp']) assert.equal((await sharp(await generate()).metadata()).format, 'png');
   mode = '400'; calls = 0; await assert.rejects(generate()); assert.equal(calls, 1, 'Permanent errors must not retry');
+  mode = '402'; calls = 0; await assert.rejects(generate()); assert.equal(calls, 1, 'Out-of-credit (402) must not retry');
   mode = '429'; calls = 0; await generate(); assert.equal(calls, 2, 'Transient errors may retry');
   calls = 0; await assert.rejects(generate(Buffer.from('bad source'))); assert.equal(calls, 0, 'Invalid input must not call the provider');
   console.log('PASS: multipart validation, byte/format limits, actual PNG storage/output, unique paths, sanitized storage failures, provider 400 no-retry/429 retry, invalid input rejected before provider. No external calls.');

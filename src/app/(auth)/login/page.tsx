@@ -63,7 +63,7 @@ function LoginForm() {
         <Link href="/" className="inline-flex w-fit items-center gap-3 rounded-md text-xl font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"><House className="size-6" aria-hidden="true" /> ExteriorViz</Link>
         <div className="max-w-md py-16">
           <p className="text-4xl font-semibold leading-tight tracking-tight xl:text-5xl">A clearer picture of every possibility.</p>
-          <p className="mt-6 text-lg leading-relaxed text-slate-200">Explore roofing, windows, and doors on a homeowner&apos;s own photo. Keep your products, previews, and team in one workspace.</p>
+          <p className="mt-6 text-lg leading-relaxed text-slate-200">Explore new roofing and siding on a homeowner&apos;s own photo. Keep your products, previews, and team in one workspace.</p>
         </div>
         <p className="text-sm text-slate-300">Built for the conversation at the kitchen table.</p>
       </aside>

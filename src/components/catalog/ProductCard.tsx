@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Trash2, ZoomIn } from 'lucide-react';
 import { ProductSwatch } from '@/components/catalog/ProductSwatch';
-import { CATEGORY_LABELS } from '@/types';
+import { CATEGORY_LABELS, productSwatchHex } from '@/types';
 import type { Product } from '@/types';
 
 interface ProductCardProps {
@@ -46,6 +46,7 @@ export function ProductCard({ product, onDelete }: ProductCardProps) {
           >
             <ProductSwatch
               category={product.category}
+              hex={productSwatchHex(product)}
               brand={product.brand}
               line={line}
               color={product.color}
@@ -100,6 +101,7 @@ export function ProductCard({ product, onDelete }: ProductCardProps) {
           </div>
           <ProductSwatch
             category={product.category}
+            hex={productSwatchHex(product)}
             brand={product.brand}
             line={line}
             color={product.color}

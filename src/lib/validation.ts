@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ALL_CATEGORIES, ENABLED_CATEGORIES } from '@/types';
 
 // --- Schemas ---
 
@@ -19,11 +20,13 @@ export const signupSchema = z.object({
 
 export const visualizeSchema = z.object({
   productId: z.string().uuid(),
+  /** Optional siding product rendered together with a roofing productId in one image. */
+  sidingProductId: z.string().uuid().nullish(),
   originalImagePath: z.string().min(1, 'Image path is required'),
   customerName: z.string().max(200).nullish(),
   customerAddress: z.string().max(500).nullish(),
   enhance: z.boolean().optional(),
-  category: z.enum(['roofing', 'window', 'sliding_glass_door', 'entry_door']).nullish(),
+  category: z.enum(ALL_CATEGORIES).nullish(),
   perspective: z.enum(['exterior', 'interior']).default('exterior'),
 });
 
@@ -58,7 +61,8 @@ export const inviteValidateSchema = z.object({
 
 export const catalogSeedSchema = z.object({
   products: z.array(z.object({
-    category: z.enum(['roofing', 'window', 'sliding_glass_door', 'entry_door']).default('roofing'),
+    // Only categories currently offered can be imported into a catalog.
+    category: z.enum(ENABLED_CATEGORIES).default('roofing'),
     brand: z.string().min(1).max(100),
     line: z.string().min(1).max(200),
     name: z.string().max(300).nullish(),

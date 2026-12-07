@@ -16,9 +16,10 @@ import { toast } from 'sonner';
 import { MASTER_PRODUCTS, type MasterProduct } from '@/lib/master-products';
 import { ProductSwatch } from '@/components/catalog/ProductSwatch';
 import type { Product, ProductCategory } from '@/types';
-import { CATEGORY_LABELS } from '@/types';
+import { CATEGORY_LABELS, ENABLED_CATEGORIES, productSwatchHex } from '@/types';
 
-const CATEGORY_TABS: ProductCategory[] = ['roofing', 'window', 'sliding_glass_door', 'entry_door'];
+// Only categories currently offered get a tab (windows/doors are switched off).
+const CATEGORY_TABS: ProductCategory[] = [...ENABLED_CATEGORIES];
 
 export default function CatalogPage() {
   const { profile } = useUser();
@@ -211,7 +212,7 @@ export default function CatalogPage() {
       </div>
 
       {/* Category tab bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 mb-4 rounded-lg bg-brand-peach-light/50 p-1 border border-brand-peach/20">
+      <div className={`grid gap-1 mb-4 ${CATEGORY_TABS.length > 2 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'} rounded-lg bg-brand-peach-light/50 p-1 border border-brand-peach/20`}>
         {CATEGORY_TABS.map((cat) => {
           const count = products.filter((p) => (p.category || 'roofing') === cat).length;
           return (
@@ -261,7 +262,7 @@ export default function CatalogPage() {
             <CardHeader>
               <CardTitle className="text-lg">Select Products to Add</CardTitle>
               <p className="text-sm text-brand-brown/50">
-                Browse our database of {categoryMasterProducts.length} {CATEGORY_LABELS[activeCategory].toLowerCase()} from top brands. Select the ones your company offers.
+                Browse our database of {categoryMasterProducts.length} {CATEGORY_LABELS[activeCategory].toLowerCase()} products from top brands. Select the ones your company offers.
               </p>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -354,13 +355,14 @@ export default function CatalogPage() {
                         >
                           <ProductSwatch
                             category={mp.category}
+                            hex={productSwatchHex(mp)}
                             brand={mp.brand}
                             line={mp.line}
                             color={mp.color}
                             className="h-8 w-8 rounded border shadow-sm flex-shrink-0"
                           />
                           <div className="min-w-0">
-                            <p className="font-medium">{activeCategory === 'roofing' ? mp.color : mp.name}</p>
+                            <p className="font-medium">{activeCategory === 'roofing' || activeCategory === 'siding' ? mp.color : mp.name}</p>
                             {isComingSoon && (
                               <p className="text-xs text-amber-600 font-medium">Coming Soon</p>
                             )}

@@ -4,6 +4,8 @@ import type {
   WindowAttributes,
   SlidingDoorAttributes,
   EntryDoorAttributes,
+  SidingAttributes,
+  SidingProfile,
 } from '@/types';
 import { FRAME_COLORS } from '@/lib/frame-colors';
 
@@ -343,6 +345,8 @@ export function buildPrompt(product: Product, options: PromptOptions): string {
   switch (product.category) {
     case 'roofing':
       return buildRoofPrompt(product, options);
+    case 'siding':
+      return buildSidingPrompt(product, options);
     case 'window':
       return buildWindowPrompt(product, options);
     case 'sliding_glass_door':
@@ -407,7 +411,9 @@ export function buildRoofPrompt(product: ProductInfo, options: RoofPromptOptions
     );
   } else {
     lines.push(
-      `EVERYTHING ELSE MUST STAY IDENTICAL to the original photo: siding, brick, windows, doors, trim, gutters, chimneys, landscaping, lawn, driveway, vehicles, sky, background, lighting, shadows, framing, and camera angle. Do not brighten, relight, recolor, sharpen, or "improve" anything outside the roof surfaces.`,
+      `EVERYTHING ELSE MUST STAY IDENTICAL to the original photo: siding, brick, windows, doors, trim, gutters, chimneys, house numbers, light fixtures, landscaping, lawn, driveway, vehicles, sky, background, lighting, shadows, framing, and camera angle. Do not brighten, relight, recolor, sharpen, or "improve" anything outside the roof surfaces.`,
+      ``,
+      NO_ADDITIONS,
     );
   }
 
@@ -416,5 +422,126 @@ export function buildRoofPrompt(product: ProductInfo, options: RoofPromptOptions
     `The result must be photorealistic — the same photograph of the same house with only the roof replaced${enhance ? ', plus the light presentation polish described above' : ''}. It must not look like a rendering, painting, or AI-generated image.`,
   );
 
+  return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Siding, and roof + siding together
+// ---------------------------------------------------------------------------
+
+/**
+ * Field tests (Dec 2026) showed the model can erase house numbers and invent
+ * light fixtures on whole-wall edits, so every exterior prompt states it plainly.
+ */
+const NO_ADDITIONS = 'Do not add, remove, or move any object. Keep every house number, address plaque, light fixture, vent, camera, sign, and mounted item exactly where it is, unchanged and fully visible. Do not invent new lights, fixtures, or decorations.';
+
+const SIDING_PROFILE_DESCRIPTIONS: Record<SidingProfile, string> = {
+  lap: 'horizontal lap siding (clapboard): long overlapping horizontal boards with a crisp straight shadow line under each course, roughly 5 to 7 inches of exposure per board',
+  'dutch-lap': 'Dutch lap siding: horizontal boards where the upper part of every course has a concave, scooped bevel, so each course shows a pronounced double shadow line (a deep shadow under the overlap plus a softer curved shadow in the scoop). It must look clearly different from plain flat clapboard',
+  'board-and-batten': 'vertical board-and-batten siding: wide flat vertical boards with narrow raised vertical battens covering the seams, battens spaced evenly about 12 to 16 inches apart, running the full wall height',
+  vertical: 'vertical panel siding with evenly spaced vertical grooves running the full wall height',
+  shake: 'shake / shingle siding: horizontal rows of individual rectangular shingles in staggered courses, with slightly irregular bottom edges and visible gaps between shingles',
+  beaded: 'beaded lap siding: horizontal lap boards with a small rounded bead running along the bottom edge of each course',
+};
+
+function sidingProfile(product: Product): SidingProfile {
+  const attrs = (product.attributes || {}) as SidingAttributes;
+  if (attrs.profile && attrs.profile in SIDING_PROFILE_DESCRIPTIONS) return attrs.profile;
+  const style = (product.style || '').toLowerCase();
+  if (style.includes('dutch')) return 'dutch-lap';
+  if (style.includes('batten')) return 'board-and-batten';
+  if (style.includes('shake') || style.includes('shingle')) return 'shake';
+  if (style.includes('bead')) return 'beaded';
+  if (style.includes('vertical')) return 'vertical';
+  return 'lap';
+}
+
+function sidingColor(product: Product): string {
+  const attrs = (product.attributes || {}) as SidingAttributes;
+  const described = attrs.colorDescription?.trim() || resolveColor(product.color);
+  return described && described.toLowerCase() !== product.color.toLowerCase()
+    ? `"${product.color}" (${described})`
+    : `"${product.color}"`;
+}
+
+function sidingName(product: Product): string {
+  const line = product.line || '';
+  const material = product.material && !line.toLowerCase().includes(product.material.replace(/-/g, ' '))
+    ? `${product.material.replace(/-/g, ' ')} ` : '';
+  // Avoid "Lap Siding fiber cement siding": only add the noun when the line lacks it.
+  const noun = /siding|panel|batten|shake|shingle/i.test(line) ? '' : 'siding';
+  return `${product.brand} ${line} ${material ? `(${material.trim()}) ` : ''}${noun}`.replace(/\s+/g, ' ').trim();
+}
+
+function sidingRules(product: Product): string[] {
+  return [
+    `- Material and profile: ${SIDING_PROFILE_DESCRIPTIONS[sidingProfile(product)]}.`,
+    `- Cover exactly the wall areas that currently have siding, including gable ends and the walls under porches. Follow the original wall planes, corners and perspective exactly, at the correct scale for this house.`,
+    `- Brick, stone and other masonry are NOT siding: every masonry area must stay exactly as it is.`,
+    `- Keep window trim, door trim, corner boards, fascia and soffits their original color and shape.`,
+    `- Light the new siding consistently with the lighting already in the photo.`,
+  ];
+}
+
+const POLISH_LINES = (surface: string) => [
+  `PHOTO POLISH (subtle, outside the ${surface}):`,
+  `- Balance the exposure so the photo reads like a bright, pleasant day; gently brighten if the original is dark.`,
+  `- The sky may be cleaned up to a clear blue with soft clouds, and the lawn may look healthy and green.`,
+  `- Keep colors natural, never oversaturated.`,
+  ``,
+];
+
+export function buildSidingPrompt(product: Product, options: RoofPromptOptions = {}): string {
+  const { hasSwatchReference = false, enhance = false } = options;
+  const lines = [
+    `The first image is a photo of a customer's house. Edit it to replace only the siding with new ${sidingName(product)} in the color ${sidingColor(product)}.`,
+    ``,
+  ];
+  if (hasSwatchReference) lines.push(`A close-up swatch of the exact siding product is attached after the photo. Match its color, profile and texture.`, ``);
+  if (product.description) lines.push(`Product details: ${product.description.slice(0, 2000)}`, ``);
+  lines.push(`THE NEW SIDING:`, ...sidingRules(product), ``);
+  if (enhance) lines.push(...POLISH_LINES('siding'));
+  lines.push(
+    `DO NOT CHANGE: the roof, brick and stone masonry, windows, doors, garage doors, porch posts, railings and pergolas, gutters and downspouts, chimneys, house numbers, light fixtures, landscaping, lawn, driveway, vehicles, ${enhance ? '' : 'sky, lighting, '}background, framing or camera angle.`,
+    ``,
+    NO_ADDITIONS,
+    ``,
+    `The result must be photorealistic — the same photograph of the same house with only the siding replaced${enhance ? ', plus the light presentation polish described above' : ''}. It must not look like a rendering, painting, or AI-generated image.`,
+  );
+  return lines.join('\n');
+}
+
+export interface RoofSidingPromptOptions {
+  hasRoofSwatch?: boolean;
+  hasSidingSwatch?: boolean;
+  enhance?: boolean;
+}
+
+/** One edit that replaces both the roof covering and the siding. */
+export function buildRoofSidingPrompt(roof: Product, siding: Product, options: RoofSidingPromptOptions = {}): string {
+  const { hasRoofSwatch = false, hasSidingSwatch = false, enhance = false } = options;
+  const lines = [
+    `The first image is a photo of a customer's house. Edit it to replace BOTH the roof covering and the siding, and nothing else.`,
+    ``,
+  ];
+  if (hasRoofSwatch || hasSidingSwatch) lines.push(`Product swatches follow the photo; each is labeled with the surface it belongs to. Match each swatch only on its own surface.`, ``);
+  lines.push(
+    `NEW ROOF: ${roof.brand} ${roof.style || 'roofing'} in the color "${roof.color}".${roof.description ? ` ${roof.description.slice(0, 600)}` : ''}`,
+    `- Follow the original roof geometry exactly: same pitch, ridgelines, hips, valleys, dormers, and overhangs.`,
+    `- Keep chimneys, vents, pipes, skylights, and flashing in their original positions.`,
+    `- Render realistic shingle coursing at the correct perspective and scale for each roof plane.`,
+    ``,
+    `NEW SIDING: ${sidingName(siding)} in the color ${sidingColor(siding)}.${siding.description ? ` ${siding.description.slice(0, 600)}` : ''}`,
+    ...sidingRules(siding),
+    ``,
+  );
+  if (enhance) lines.push(...POLISH_LINES('roof and siding'));
+  lines.push(
+    `DO NOT CHANGE: brick and stone masonry, windows, doors, garage doors, porch posts, railings and pergolas, gutters and downspouts, chimneys, house numbers, light fixtures, landscaping, lawn, driveway, vehicles, ${enhance ? '' : 'sky, lighting, '}background, framing or camera angle.`,
+    ``,
+    NO_ADDITIONS,
+    ``,
+    `The result must be photorealistic — the same photograph of the same house with only the roof and siding replaced${enhance ? ', plus the light presentation polish described above' : ''}. It must not look like a rendering, painting, or AI-generated image.`,
+  );
   return lines.join('\n');
 }

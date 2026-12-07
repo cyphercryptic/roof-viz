@@ -61,8 +61,9 @@ test('same-user sign-in/refresh events preserve loaded workspace and unsaved pag
 });
 
 function visualizationFixture() {
-  // Seed a real component render with a chosen window and an uploaded photo.
-  const states = ['configure', [{ id: 'product-a', name: 'Acclaim', category: 'window' }], 'product-a', '', '', 'window', 'interior', false, false, 'preview', false, 'tenant/photo', 'url', [], 0, false, null];
+  // Seed a real component render with a chosen roof + siding pair and an uploaded photo.
+  // useState order: step, products, roof id, siding id, customer, address, mode, perspective, loading, enhance, ...
+  const states = ['configure', [{ id: 'product-a', name: 'Timberline HDZ', category: 'roofing' }, { id: 'siding-a', name: 'HardiePlank', category: 'siding' }], 'product-a', 'siding-a', '', '', 'roof_siding', 'exterior', false, false, 'preview', false, 'tenant/photo', 'url', [], 0, false, null];
   let cursor = 0;
   const jsx = (type, props) => ({ type, props });
   const modules = {
@@ -71,8 +72,9 @@ function visualizationFixture() {
     'next/navigation': { useRouter: () => ({}), useSearchParams: () => new URLSearchParams() },
     '@/lib/supabase/client': { createClient: () => ({}) },
     '@/hooks/useUser': { useUser: () => ({ profile: { role: 'owner' } }) },
-    '@/types': { CATEGORY_LABELS: { window: 'Windows', roofing: 'Roofing' }, normalizeProduct: p => p },
+    '@/types': { CATEGORY_LABELS: { window: 'Windows', roofing: 'Roofing', siding: 'Siding' }, normalizeProduct: p => p, isExteriorOnlyCategory: c => c === 'roofing' || c === 'siding', productSwatchHex: () => null },
     '@/lib/site': { SUPPORT_EMAIL: 'support@example.com' },
+    '@/components/visualize/CategorySelector': { CategorySelector: 'CategorySelector', VISUALIZE_MODES: [{ value: 'roofing', label: 'Roofing' }, { value: 'siding', label: 'Siding' }, { value: 'roof_siding', label: 'Roof + Siding' }] },
   };
   const context = { exports: {}, require: name => modules[name] || new Proxy({}, { get: (_, key) => String(key) }), URLSearchParams };
   vm.runInNewContext(pageCode, context);
@@ -86,13 +88,13 @@ function visualizationFixture() {
   }
   return { states, select: find(tree, 'CategorySelector').props.onSelect };
 }
-test('clicking the current category preserves selected product and interior perspective', () => {
-  const f = visualizationFixture(); f.select('window');
-  assert.equal(f.states[2], 'product-a'); assert.equal(f.states[6], 'interior');
+test('clicking the current mode preserves the selected roof and siding products', () => {
+  const f = visualizationFixture(); f.select('roof_siding');
+  assert.equal(f.states[2], 'product-a'); assert.equal(f.states[3], 'siding-a'); assert.equal(f.states[6], 'roof_siding');
 });
-test('switching category clears incompatible selection and restores exterior perspective', () => {
+test('switching mode clears both selections and keeps an exterior perspective', () => {
   const f = visualizationFixture(); f.select('roofing');
-  assert.equal(f.states[2], ''); assert.equal(f.states[5], 'roofing'); assert.equal(f.states[6], 'exterior');
+  assert.equal(f.states[2], ''); assert.equal(f.states[3], ''); assert.equal(f.states[6], 'roofing'); assert.equal(f.states[7], 'exterior');
 });
 
 const galleryCode = compile(await readFile(new URL('../../src/app/(dashboard)/gallery/page.tsx', import.meta.url), 'utf8'));

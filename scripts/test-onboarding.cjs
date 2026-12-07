@@ -10,7 +10,7 @@ function load(relative, mocks) {
   const filename = path.join(root, relative);
   const output = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
   const fixtureModule={exports:{}};
-  vm.runInNewContext(output,{module:fixtureModule,exports:fixtureModule.exports,URL,Date,console:{error(){}},require:id=>mocks[id] ?? (id.startsWith('@/') ? load('src/'+id.slice(2)+'.ts',mocks):require(id))},{filename});
+  vm.runInNewContext(output,{module:fixtureModule,exports:fixtureModule.exports,URL,Date,console:{error(){}},require:id=>mocks[id] ?? (id.startsWith('@/') ? load(fs.existsSync(path.join(root,'src',id.slice(2)+'.ts')) ? 'src/'+id.slice(2)+'.ts' : 'src/'+id.slice(2)+'/index.ts',mocks):require(id))},{filename});
   return fixtureModule.exports;
 }
 const user = {id:'11111111-1111-4111-8111-111111111111',email:'owner@example.test',email_confirmed_at:'2026-01-01'};

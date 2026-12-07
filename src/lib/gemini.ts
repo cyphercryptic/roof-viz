@@ -1,19 +1,31 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI, type Part } from '@google/genai';
 import type { ProductCategory } from '@/types';
 import { ImageValidationError, normalizeImageBuffer } from '@/lib/image-normalization';
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+/**
+ * One current, generally-available image model for every category. Override with
+ * GEMINI_IMAGE_MODEL (e.g. gemini-3-pro-image) without a code change. The 2025
+ * models this replaced (gemini-2.5-flash-image, gemini-3.1-flash-image-preview)
+ * are on Google's deprecation list.
+ */
+export const DEFAULT_IMAGE_MODEL = 'gemini-3.1-flash-image';
 
 const MAX_ATTEMPTS = 3;
-// Roofing retains its 30s attempt ceiling. Opening edits use 60s below;
-// three attempts plus backoff fit inside the route's 240s ceiling.
-const PER_ATTEMPT_TIMEOUT_MS = 30_000;
+// Three 60s attempts plus backoff fit inside the route's 240s ceiling.
+const PER_ATTEMPT_TIMEOUT_MS = 60_000;
 
 // finishReasons that mean "the model refused" — retrying with the same input won't help.
 const NON_RETRYABLE_FINISH = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'IMAGE_SAFETY', 'RECITATION', 'BLOCKLIST']);
 
 /** Thrown when the model refuses the request — the route should not retry. */
 export class ContentRefusedError extends Error {}
+
+let client: GoogleGenAI | null = null;
+function getClient(): GoogleGenAI {
+  // Retries are handled below so refusals and permanent errors never repeat.
+  client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { retryOptions: { attempts: 1 } } });
+  return client;
+}
 
 async function toImagePart(buffer: Buffer) {
   return { inlineData: { mimeType: 'image/png', data: (await normalizeImageBuffer(buffer)).toString('base64') } };
@@ -23,68 +35,56 @@ function isTransientError(error: unknown): boolean {
   const status = typeof error === 'object' && error !== null && 'status' in error ? Number(error.status) : undefined;
   if (status) return [408, 429, 500, 502, 503, 504].includes(status);
   const message = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-  if (/\b(400|401|403|404|413|415|422)\b/.test(message)) return false;
+  if (/\b(400|401|402|403|404|413|415|422)\b/.test(message)) return false;
   return /\b(408|429|500|502|503|504|AbortError|TimeoutError|ECONNRESET|ETIMEDOUT|unavailable|overloaded)\b|fetch failed/i.test(message);
 }
 
-export interface RoofVisualizationInput {
-  /** The customer's house photo. */
-  houseImage: Buffer;
-  /** Optional close-up swatch of the exact product, sent as a color/texture reference. */
-  swatchImage?: Buffer | null;
-  prompt: string;
+/** How a product reference image is introduced to the model. */
+export function referenceNote(category: ProductCategory): string {
+  switch (category) {
+    case 'roofing':
+      return 'The next image is the exact roof product swatch. Match its color and texture on the roof only.';
+    case 'siding':
+      return 'The next image is the exact siding product swatch. Match its color, board profile and texture on the siding only.';
+    default: {
+      const target = category === 'window' ? 'window' : category === 'entry_door' ? 'entry door' : 'patio door';
+      return `The next image is a ${target} style reference only. Match the style, shape and proportions; ignore reference colors. Edit only the ${target} in the FIRST source photo, using the color specified in the instructions.`;
+    }
+  }
 }
 
-export async function generateRoofVisualization(input: RoofVisualizationInput): Promise<Buffer> {
-  return generateProductVisualization({
-    houseImage: input.houseImage,
-    referenceImage: input.swatchImage,
-    prompt: input.prompt,
-    category: 'roofing',
-  });
+export interface ProductReference {
+  category: ProductCategory;
+  image: Buffer;
 }
 
 export interface ProductVisualizationInput {
   houseImage: Buffer;
-  referenceImage?: Buffer | null;
+  /** Optional close-up/style references, one per product being rendered. */
+  references?: ProductReference[];
   prompt: string;
-  category: ProductCategory;
 }
 
 export async function generateProductVisualization({
-  houseImage, referenceImage, prompt, category,
+  houseImage, references = [], prompt,
 }: ProductVisualizationInput): Promise<Buffer> {
-  const roofing = category === 'roofing';
-  const model = genAI.getGenerativeModel({
-    model: roofing
-      ? process.env.GEMINI_ROOF_MODEL || 'gemini-2.5-flash-image'
-      : process.env.GEMINI_OPENING_MODEL || 'gemini-3.1-flash-image-preview',
-    generationConfig: {
-      // @ts-expect-error - responseModalities is supported but not in types yet
-      responseModalities: ['TEXT', 'IMAGE'],
-    },
-  });
-  const target = category === 'window' ? 'window' : category === 'entry_door' ? 'entry door' : 'patio door';
-  const parts = [
-    await toImagePart(houseImage),
-    ...(referenceImage ? [
-      { text: roofing
-        ? 'The next image is the exact roof product swatch. Match its color and texture.'
-        : `The next image is a ${target} style reference only. Match the style, shape and proportions; ignore reference colors. Edit only the ${target} in the FIRST source photo, using the color specified in the instructions.` },
-      await toImagePart(referenceImage),
-    ] : []),
-    { text: prompt },
-  ];
-  const timeoutMs = roofing ? PER_ATTEMPT_TIMEOUT_MS : 60_000;
+  const model = process.env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
+  const parts: Part[] = [await toImagePart(houseImage)];
+  for (const reference of references) {
+    parts.push({ text: referenceNote(reference.category) }, await toImagePart(reference.image));
+  }
+  parts.push({ text: prompt });
 
   let lastError: Error = new Error('Image generation failed');
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      const response = await model.generateContent(parts, {
-        signal: AbortSignal.timeout(timeoutMs),
+      const response = await getClient().models.generateContent({
+        model,
+        contents: [{ role: 'user', parts }],
+        config: { responseModalities: ['TEXT', 'IMAGE'], abortSignal: AbortSignal.timeout(PER_ATTEMPT_TIMEOUT_MS) },
       });
-      const candidate = response.response.candidates?.[0];
+      const candidate = response.candidates?.[0];
 
       for (const part of candidate?.content?.parts ?? []) {
         if (part.inlineData?.data) {
@@ -96,7 +96,7 @@ export async function generateProductVisualization({
       }
 
       // No image came back — surface why so failures are debuggable
-      const blockReason = response.response.promptFeedback?.blockReason;
+      const blockReason = response.promptFeedback?.blockReason;
       const finishReason = candidate?.finishReason;
       const modelText = candidate?.content?.parts?.find((p) => p.text)?.text?.slice(0, 300);
       const message = [

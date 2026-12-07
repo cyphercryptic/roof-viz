@@ -10,15 +10,19 @@ interface ProposalInput {
   originalImage: Uint8Array;
   resultImage: Uint8Array;
   logoImage?: Uint8Array | null;
-  product?: {
-    category?: ProductCategory;
-    name: string;
-    brand: string;
-    color: string;
-    style?: string | null;
-    material?: string | null;
-    description?: string | null;
-  } | null;
+  product?: ProposalProduct | null;
+  /** Siding rendered together with the roof product. */
+  sidingProduct?: ProposalProduct | null;
+}
+
+interface ProposalProduct {
+  category?: ProductCategory;
+  name: string;
+  brand: string;
+  color: string;
+  style?: string | null;
+  material?: string | null;
+  description?: string | null;
 }
 
 // Helvetica is WinAnsi. Preserve readable Latin text without throwing on names
@@ -60,7 +64,7 @@ export async function createProposalPdf(input: ProposalInput): Promise<Uint8Arra
   const width = 612;
   const height = 792;
   const contentWidth = width - margin * 2;
-  const category = CATEGORY_LABELS[input.product?.category || 'roofing'] || 'Exterior';
+  const category = input.sidingProduct ? 'Roof + Siding' : CATEGORY_LABELS[input.product?.category || 'roofing'] || 'Exterior';
   const title = `${category} Concept Proposal`;
   doc.setTitle(title);
   doc.setCreator('ExteriorViz');
@@ -130,13 +134,13 @@ export async function createProposalPdf(input: ProposalInput): Promise<Uint8Arra
   }
   y -= imageHeight + 44;
 
-  if (input.product) {
-    const product = input.product;
+  const detailProducts = [input.product, input.sidingProduct].filter((product): product is ProposalProduct => !!product);
+  for (const product of detailProducts) {
     room(50);
-    paragraph('Product Details', 14, true);
+    paragraph(detailProducts.length > 1 ? `${CATEGORY_LABELS[product.category || 'roofing']} Details` : 'Product Details', 14, true);
     y -= 5;
     for (const [label, value] of [
-      ['Category', category], ['Name', product.name.slice(0, 300)],
+      ['Category', detailProducts.length > 1 ? CATEGORY_LABELS[product.category || 'roofing'] : category], ['Name', product.name.slice(0, 300)],
       ['Brand', product.brand.slice(0, 100)], ['Color', product.color.slice(0, 100)],
       ['Style', product.style?.slice(0, 100)], ['Material', product.material?.slice(0, 100)],
     ]) {
@@ -148,6 +152,7 @@ export async function createProposalPdf(input: ProposalInput): Promise<Uint8Arra
       paragraph('Description', 11, true);
       paragraph(product.description.slice(0, 2000));
     }
+    y -= 12;
   }
 
   const pages = doc.getPages();

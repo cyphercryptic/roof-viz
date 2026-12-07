@@ -2,7 +2,7 @@
 
 Start each working session with [docs/HANDOFF.md](docs/HANDOFF.md), the current project state and ordered next actions.
 
-Roofing, window and door visualization for contractor sales teams. This unified Next.js application combines RoofViz's private customer-photo storage and shared workspace foundation with WindowViz's category-aware products and configurators.
+Roofing and siding visualization for contractor sales teams: a new roof, new siding, or both together in one AI preview of the homeowner's own house. This unified Next.js application combines RoofViz's private customer-photo storage and shared workspace foundation with WindowViz's category-aware catalog. Window and door support is built but switched off (`ENABLED_CATEGORIES` in `src/types/index.ts`).
 
 ## Project location
 
@@ -14,9 +14,10 @@ The integration checkout is `/Users/connor/Viz Merge/app`, on `integration/unifi
 
 ## Main experience
 
-- Public website with original / AI-preview examples for roofing, windows and doors. Examples use existing promotional assets and do not call a generation API.
+- Public website with original / AI-preview examples for roofing, siding and roof + siding. Examples are pre-generated images in `public/examples`; the page does not call a generation API.
 - One company account and team workspace.
-- Product categories: roofing, windows, sliding glass doors and entry doors.
+- Offered product categories: roofing and siding, plus a combined Roof + Siding render. Windows, sliding glass doors and entry doors remain in the data model and code but are hidden.
+- Image model: `gemini-3.1-flash-image` through `@google/genai` (override with `GEMINI_IMAGE_MODEL`).
 - Customer photo upload, category-specific product configuration, generation, saved previews, sharing and PDF proposals according to plan permissions.
 - Email confirmation, company onboarding, password recovery and verified team invitations.
 
@@ -24,7 +25,7 @@ AI previews are illustrative. They are not measurements, specifications or guara
 
 ## Local development
 
-Dependencies use the existing npm lockfile. This local worktree may have `node_modules` symlinked to the RoofViz checkout; a fresh clone should run `npm ci`.
+Dependencies use the existing npm lockfile. This worktree has its own `node_modules` (installed with `npm ci`); it is no longer symlinked to the RoofViz checkout.
 
 Use the configured Doppler project; do not copy secrets into source or commit environment files.
 

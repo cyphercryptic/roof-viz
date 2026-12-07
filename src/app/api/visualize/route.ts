@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import * as Sentry from '@sentry/nextjs';
-import { generateProductVisualization, fetchProductReference, ContentRefusedError } from '@/lib/gemini';
-import { buildPrompt } from '@/lib/prompts';
+import { generateProductVisualization, fetchProductReference, ContentRefusedError, type ProductReference } from '@/lib/gemini';
+import { buildPrompt, buildRoofSidingPrompt } from '@/lib/prompts';
 import { MASTER_PRODUCTS } from '@/lib/master-products';
-import { normalizeProduct } from '@/types';
+import { isEnabledCategory, isExteriorOnlyCategory, normalizeProduct, type Product } from '@/types';
 import { isTenantMediaPath } from '@/lib/security-policy';
 import { getProductImageUrl, extractProductLine } from '@/lib/product-images';
 import { checkUsage, recordUsage } from '@/lib/usage';
@@ -16,6 +16,17 @@ export const maxDuration = 240; // Three bounded 60s opening attempts plus stora
 
 const REFERENCE_URLS = new Set(MASTER_PRODUCTS.flatMap((product) => product.reference_image_url ? [product.reference_image_url] : []));
 const LIGHT_COLORS = new Set(['white', 'sandtone', 'sandstone', 'canvas', 'wheat', 'almond', 'ivory', 'cream', 'off-white']);
+
+/** Product swatch/reference image, fetched only from curated or tenant swatch storage. */
+async function loadReference(product: Product, perspective: 'exterior' | 'interior'): Promise<Buffer | null> {
+  const exteriorOnly = isExteriorOnlyCategory(product.category);
+  const skip = !exteriorOnly && (perspective === 'interior' || LIGHT_COLORS.has(product.color.toLowerCase().trim()));
+  if (skip) return null;
+  const url = product.category === 'roofing'
+    ? product.swatch_url || getProductImageUrl(product.brand, product.line || extractProductLine(product.name, product.brand), product.color)
+    : product.category === 'siding' ? product.swatch_url : product.reference_image_url;
+  return url ? fetchProductReference(url, REFERENCE_URLS) : null;
+}
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -64,7 +75,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  const { productId, originalImagePath, customerName, customerAddress, enhance, perspective } = parsed.data;
+  const { productId, sidingProductId, originalImagePath, customerName, customerAddress, enhance, perspective } = parsed.data;
 
   // Verify image path belongs to this tenant (prevent cross-tenant access)
   if (!isTenantMediaPath(originalImagePath, profile.tenant_id)) {
@@ -85,8 +96,34 @@ export async function POST(request: NextRequest) {
   }
 
   const product = normalizeProduct(productRow);
-  if (product.category === 'roofing' && perspective === 'interior') {
-    return NextResponse.json({ error: 'Choose an exterior photo for roofing.' }, { status: 400 });
+  // Windows and doors are built but switched off; existing rows cannot start new renders.
+  if (!isEnabledCategory(product.category)) {
+    return NextResponse.json({ error: 'This product type is not available for new visualizations.' }, { status: 400 });
+  }
+  if (isExteriorOnlyCategory(product.category) && perspective === 'interior') {
+    return NextResponse.json({ error: 'Choose an exterior photo for roofing and siding.' }, { status: 400 });
+  }
+
+  // Optional second product: roof + siding rendered together in one image.
+  let sidingProduct: Product | null = null;
+  if (sidingProductId) {
+    if (product.category !== 'roofing' || sidingProductId === productId) {
+      return NextResponse.json({ error: 'Choose a roofing product and a siding product.' }, { status: 400 });
+    }
+    const { data: sidingRow, error: sidingError } = await supabase
+      .from('products')
+      .select('*')
+      .eq('id', sidingProductId)
+      .eq('tenant_id', profile.tenant_id)
+      .eq('is_active', true)
+      .single();
+    if (sidingError || !sidingRow) {
+      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+    }
+    sidingProduct = normalizeProduct(sidingRow);
+    if (sidingProduct.category !== 'siding') {
+      return NextResponse.json({ error: 'Choose a roofing product and a siding product.' }, { status: 400 });
+    }
   }
   // Legacy roofing rows can still render before the additive migration is applied.
   const hasCategorySchema = typeof productRow.category === 'string';
@@ -101,6 +138,7 @@ export async function POST(request: NextRequest) {
       tenant_id: profile.tenant_id,
       created_by: user.id,
       product_id: productId,
+      ...(sidingProduct ? { secondary_product_id: sidingProduct.id } : {}),
       customer_name: customerName || null,
       customer_address: customerAddress || null,
       original_image_path: originalImagePath,
@@ -135,25 +173,24 @@ export async function POST(request: NextRequest) {
 
     const imageBuffer = Buffer.from(await imageData.arrayBuffer());
 
-    const roofing = product.category === 'roofing';
-    const skipReference = !roofing && (perspective === 'interior' || LIGHT_COLORS.has(product.color.toLowerCase().trim()));
-    const referenceUrl = roofing
-      ? product.swatch_url || getProductImageUrl(product.brand, product.line || extractProductLine(product.name, product.brand), product.color)
-      : product.reference_image_url;
-    const referenceImage = referenceUrl && !skipReference
-      ? await fetchProductReference(referenceUrl, REFERENCE_URLS)
-      : null;
-    const prompt = buildPrompt(product, {
-      perspective,
-      hasSwatchReference: !!referenceImage,
-      enhance: enhance ?? false,
-    });
-    const resultBuffer = await generateProductVisualization({
-      houseImage: imageBuffer,
-      referenceImage,
-      prompt,
-      category: product.category,
-    });
+    const primaryReference = await loadReference(product, perspective);
+    const sidingReference = sidingProduct ? await loadReference(sidingProduct, perspective) : null;
+    const references: ProductReference[] = [
+      ...(primaryReference ? [{ category: product.category, image: primaryReference }] : []),
+      ...(sidingProduct && sidingReference ? [{ category: sidingProduct.category, image: sidingReference }] : []),
+    ];
+    const prompt = sidingProduct
+      ? buildRoofSidingPrompt(product, sidingProduct, {
+        hasRoofSwatch: !!primaryReference,
+        hasSidingSwatch: !!sidingReference,
+        enhance: enhance ?? false,
+      })
+      : buildPrompt(product, {
+        perspective,
+        hasSwatchReference: !!primaryReference,
+        enhance: enhance ?? false,
+      });
+    const resultBuffer = await generateProductVisualization({ houseImage: imageBuffer, references, prompt });
 
     // Upload the result image
     const resultPath = `${profile.tenant_id}/${visualization.id}/result.png`;

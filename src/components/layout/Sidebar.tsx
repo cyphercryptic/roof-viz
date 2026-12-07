@@ -18,7 +18,7 @@ export function Sidebar({ profile }: { profile: Profile | null }) {
         <House className="h-7 w-7 text-brand-peach" aria-hidden="true" />
         <span className="text-xl font-semibold tracking-tight">ExteriorViz</span>
       </Link>
-      <div className="px-6 py-5 text-sm leading-6 text-white/65">Roofing, windows & doors.<br />One connected workspace.</div>
+      <div className="px-6 py-5 text-sm leading-6 text-white/65">Roofing & siding.<br />One connected workspace.</div>
       <nav aria-label="Workspace" className="flex-1 space-y-1 px-3 pb-6">
         {workspaceNavigation.map((item) => {
           const active = isNavigationActive(pathname, item.href);
