@@ -1,10 +1,13 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { notFound } from 'next/navigation';
 import { SharePageClient } from './SharePageClient';
+import { hasGenerationAccess, isTenantMediaPath } from '@/lib/security-policy';
+import { canShare } from '@/lib/plan-features';
 
 // Rendered per request: the view counter increments and the signed image URLs
 // below must be freshly minted so expiry/revocation of the link actually bites.
 export const dynamic = 'force-dynamic';
+export const metadata = { robots: { index: false, follow: false } };
 
 interface SharePageProps {
   params: Promise<{ token: string }>;
@@ -12,6 +15,7 @@ interface SharePageProps {
 
 export default async function SharePage({ params }: SharePageProps) {
   const { token } = await params;
+  if (!/^[a-f0-9]{32}$/.test(token)) notFound();
   const supabase = createAdminClient();
 
   // Fetch the shared link with visualization, product, and tenant data
@@ -21,7 +25,8 @@ export default async function SharePage({ params }: SharePageProps) {
       *,
       visualizations (
         *,
-        products (*)
+        products!product_id (*),
+        siding:products!secondary_product_id (*)
       )
     `)
     .eq('token', token)
@@ -33,12 +38,16 @@ export default async function SharePage({ params }: SharePageProps) {
   }
 
   // Check expiry
-  if (link.expires_at && new Date(link.expires_at) < new Date()) {
+  if (!link.expires_at || !Number.isFinite(Date.parse(link.expires_at)) || new Date(link.expires_at) <= new Date()) {
     notFound();
   }
 
   const viz = link.visualizations;
-  if (!viz || viz.status !== 'completed' || !viz.result_image_path) {
+  if (!viz || viz.tenant_id !== link.tenant_id || viz.status !== 'completed'
+    || (viz.products && viz.products.tenant_id !== link.tenant_id)
+    || (viz.siding && viz.siding.tenant_id !== link.tenant_id)
+    || !isTenantMediaPath(viz.original_image_path, link.tenant_id)
+    || !isTenantMediaPath(viz.result_image_path, link.tenant_id)) {
     notFound();
   }
 
@@ -52,25 +61,25 @@ export default async function SharePage({ params }: SharePageProps) {
   // Check if tenant has Business Pro for white-label
   const { data: subscription } = await supabase
     .from('subscriptions')
-    .select('plan')
+    .select('plan, status, current_period_end')
     .eq('tenant_id', link.tenant_id)
     .single();
 
-  const isWhiteLabel = subscription?.plan === 'business_pro';
+  if (!subscription || !hasGenerationAccess(subscription) || !canShare(subscription.plan)) notFound();
+  const isWhiteLabel = subscription.plan === 'business_pro';
 
-  // Increment view count (fire and forget)
-  supabase
+  await supabase
     .from('shared_links')
     .update({ view_count: (link.view_count || 0) + 1 })
-    .eq('id', link.id)
-    .then();
+    .eq('id', link.id);
 
   // Buckets are private — mint short-lived signed URLs with the service role.
-  // These are the ONLY way a homeowner sees the images, so expiring/revoking
-  // the share link genuinely cuts off access.
+  // Revocation prevents new URLs; already issued URLs live for at most 5 minutes.
+  const signedUrlSeconds = Math.max(1, Math.min(300, link.expires_at
+    ? Math.floor((Date.parse(link.expires_at) - new Date().getTime()) / 1000) : 300));
   const [{ data: beforeData }, { data: afterData }] = await Promise.all([
-    supabase.storage.from('house-photos').createSignedUrl(viz.original_image_path, 60 * 60),
-    supabase.storage.from('visualizations').createSignedUrl(viz.result_image_path, 60 * 60),
+    supabase.storage.from('house-photos').createSignedUrl(viz.original_image_path, signedUrlSeconds),
+    supabase.storage.from('visualizations').createSignedUrl(viz.result_image_path, signedUrlSeconds),
   ]);
 
   if (!beforeData || !afterData) {
@@ -84,11 +93,11 @@ export default async function SharePage({ params }: SharePageProps) {
     <SharePageClient
       beforeUrl={beforeData.signedUrl}
       afterUrl={afterData.signedUrl}
-      productName={viz.products?.name || 'Roofing Product'}
-      productBrand={viz.products?.brand || ''}
-      productColor={viz.products?.color || ''}
+      productName={viz.siding ? `${viz.products?.name || 'Roof'} + ${viz.siding.name}` : viz.products?.name || 'Exterior Product'}
+      productBrand={viz.siding ? [viz.products?.brand, viz.siding.brand].filter(Boolean).join(' + ') : viz.products?.brand || ''}
+      productColor={viz.siding ? `${viz.products?.color || ''} + ${viz.siding.color}` : viz.products?.color || ''}
       customerName={viz.customer_name}
-      companyName={tenant?.name || 'RoofViz'}
+      companyName={tenant?.name || 'ExteriorViz'}
       whiteLabel={isWhiteLabel}
       primaryColor={isWhiteLabel ? tenant?.brand_primary_color || '#E07A2F' : '#E07A2F'}
       secondaryColor={isWhiteLabel ? tenant?.brand_secondary_color || '#3D2B1F' : '#3D2B1F'}

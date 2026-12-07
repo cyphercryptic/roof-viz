@@ -5,13 +5,16 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Input } from '@/components/ui/input';
 import { ProductSwatch } from '@/components/catalog/ProductSwatch';
 import { cn } from '@/lib/utils';
-import type { Product } from '@/types';
+import { CATEGORY_LABELS, productSwatchHex, type Product, type ProductCategory } from '@/types';
 
 interface ProductSelectorProps {
   products: Product[];
   selectedId: string;
   onSelect: (productId: string) => void;
   disabled?: boolean;
+  category?: ProductCategory;
+  /** Accessible name for the dropdown when several selectors share a screen. */
+  label?: string;
 }
 
 /**
@@ -27,7 +30,7 @@ function extractLine(product: Product): string {
   return rest || name;
 }
 
-export function ProductSelector({ products, selectedId, onSelect, disabled }: ProductSelectorProps) {
+export function ProductSelector({ products, selectedId, onSelect, disabled, category = 'roofing', label }: ProductSelectorProps) {
   const [activeBrand, setActiveBrand] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -106,10 +109,13 @@ export function ProductSelector({ products, selectedId, onSelect, disabled }: Pr
 
       {/* Product dropdown */}
       <Select value={selectedId} onValueChange={(v) => onSelect(v ?? '')} disabled={disabled}>
-        <SelectTrigger className="w-full h-12 text-base">
+        <SelectTrigger className="w-full h-12 text-base" aria-label={label ?? `${CATEGORY_LABELS[category]} product`}>
           {selectedProduct ? (
             <div className="flex items-center gap-3 min-w-0">
               <ProductSwatch
+                category={category}
+                hex={productSwatchHex(selectedProduct)}
+                swatchUrl={selectedProduct.swatch_url}
                 brand={selectedProduct.brand}
                 line={extractLine(selectedProduct)}
                 color={selectedProduct.color}
@@ -118,7 +124,7 @@ export function ProductSelector({ products, selectedId, onSelect, disabled }: Pr
               <span className="truncate font-medium">{selectedProduct.name}</span>
             </div>
           ) : (
-            <SelectValue placeholder="Select a roofing product" />
+            <SelectValue placeholder={`Select a ${CATEGORY_LABELS[category].toLowerCase()} product`} />
           )}
         </SelectTrigger>
         <SelectContent>
@@ -136,6 +142,9 @@ export function ProductSelector({ products, selectedId, onSelect, disabled }: Pr
                   <SelectItem key={product.id} value={product.id} className="py-3">
                     <div className="flex items-center gap-3">
                       <ProductSwatch
+                        category={category}
+                        hex={productSwatchHex(product)}
+                        swatchUrl={product.swatch_url}
                         brand={product.brand}
                         line={extractLine(product)}
                         color={product.color}

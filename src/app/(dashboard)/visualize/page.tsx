@@ -5,6 +5,10 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/hooks/useUser';
 import { PhotoUploader } from '@/components/visualize/PhotoUploader';
+import Link from 'next/link';
+import Image from 'next/image';
+import { CategorySelector, VISUALIZE_MODES, type VisualizeMode } from '@/components/visualize/CategorySelector';
+import { ProductConfigurator } from '@/components/visualize/ProductConfigurator';
 import { ProductSelector } from '@/components/visualize/ProductSelector';
 import { BeforeAfterSlider } from '@/components/visualize/BeforeAfterSlider';
 import { Button } from '@/components/ui/button';
@@ -16,7 +20,7 @@ import { Sparkles, RotateCcw, Download, ArrowLeft, ChevronLeft, ChevronRight, Za
 import { toast } from 'sonner';
 import { extractProductLine } from '@/lib/product-images';
 import { SUPPORT_EMAIL } from '@/lib/site';
-import type { Product } from '@/types';
+import { CATEGORY_LABELS, isExteriorOnlyCategory, normalizeProduct, productSwatchHex, type Product, type ProductCategory, type Perspective } from '@/types';
 
 interface UsageInfo {
   used: number;
@@ -31,7 +35,24 @@ interface VisualizationResult {
   id: string;
   resultUrl: string;
   product: Product;
+  /** Siding rendered together with a roofing product. */
+  sidingProduct?: Product;
   processingTimeMs: number;
+}
+
+const MODE_ACTION: Partial<Record<VisualizeMode, string>> = {
+  roofing: 'Visualize New Roof',
+  siding: 'Visualize New Siding',
+  roof_siding: 'Visualize New Roof + Siding',
+};
+const MODE_WORK: Partial<Record<VisualizeMode, string>> = {
+  roofing: 'replacing the roof',
+  siding: 'replacing the siding',
+  roof_siding: 'replacing the roof and siding',
+};
+
+function resultColors(result: VisualizationResult): string {
+  return result.sidingProduct ? `${result.product.color} + ${result.sidingProduct.color}` : result.product.color;
 }
 
 /** Extract the product line from the product name (e.g. "GAF Timberline HDZ - Charcoal" → "Timberline HDZ") */
@@ -48,8 +69,15 @@ export default function VisualizePage() {
   const [step, setStep] = useState<Step>('upload');
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedProductId, setSelectedProductId] = useState('');
+  const [selectedSidingId, setSelectedSidingId] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
+  const [mode, setMode] = useState<VisualizeMode>(VISUALIZE_MODES[0]?.value ?? 'roofing');
+  const combo = mode === 'roof_siding';
+  const category: ProductCategory = combo ? 'roofing' : mode;
+  const exteriorOnly = isExteriorOnlyCategory(category);
+  const [perspective, setPerspective] = useState<Perspective>('exterior');
+  const [productsLoading, setProductsLoading] = useState(true);
   const [enhance, setEnhance] = useState(false);
 
   // Image state
@@ -64,6 +92,10 @@ export default function VisualizePage() {
   const [generating, setGenerating] = useState(false);
   const [usage, setUsage] = useState<UsageInfo | null>(null);
 
+  const categoryProducts = products.filter((product) => (product.category || 'roofing') === category);
+  const sidingProducts = products.filter((product) => product.category === 'siding');
+  const missingCategory: ProductCategory | null = categoryProducts.length === 0 ? category : combo && sidingProducts.length === 0 ? 'siding' : null;
+  const ready = !!selectedProductId && (!combo || !!selectedSidingId);
   const activeResult = results[activeResultIndex] ?? null;
 
   useEffect(() => {
@@ -76,7 +108,6 @@ export default function VisualizePage() {
     const photoPath = searchParams.get('photo');
     if (photoPath) {
       setOriginalImagePath(photoPath);
-      setStep('configure');
       // Private bucket — sign the path (RLS scopes this to the user's tenant)
       supabase.storage
         .from('house-photos')
@@ -85,6 +116,10 @@ export default function VisualizePage() {
           if (res.data) {
             setOriginalImageUrl(res.data.signedUrl);
             setPreview(res.data.signedUrl);
+            setStep('configure');
+          } else {
+            setOriginalImagePath('');
+            toast.error('This photo is unavailable. Please upload it again.');
           }
         });
 
@@ -96,20 +131,23 @@ export default function VisualizePage() {
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function loadProducts() {
-    const { data } = await supabase
+    setProductsLoading(true);
+    const { data, error } = await supabase
       .from('products')
       .select('*')
       .eq('is_active', true)
       .order('brand')
       .order('name');
-    setProducts(data || []);
+    if (error) toast.error('Unable to load products. Please refresh to retry.');
+    setProducts((data || []).map(normalizeProduct));
+    setProductsLoading(false);
   }
 
   async function loadUsage() {
-    const res = await fetch('/api/billing/usage');
-    if (res.ok) {
-      setUsage(await res.json());
-    }
+    try {
+      const res = await fetch('/api/billing/usage');
+      if (res.ok) setUsage(await res.json());
+    } catch { toast.error('Unable to load usage. Please check your connection.'); }
   }
 
   async function handlePhotoUpload(file: File) {
@@ -123,23 +161,27 @@ export default function VisualizePage() {
     const formData = new FormData();
     formData.append('file', file);
 
-    const res = await fetch('/api/upload', { method: 'POST', body: formData });
-
-    if (!res.ok) {
-      toast.error('Failed to upload photo');
+    try {
+      const res = await fetch('/api/upload', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to upload photo');
+      setOriginalImagePath(data.path);
+      setOriginalImageUrl(data.url);
+      setStep('configure');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Photo upload failed. Please retry.');
       setPreview(null);
-      setUploading(false);
-      return;
-    }
-
-    const data = await res.json();
-    setOriginalImagePath(data.path);
-    setOriginalImageUrl(data.url);
-    setUploading(false);
-    setStep('configure');
+      setOriginalImagePath('');
+      setOriginalImageUrl('');
+    } finally { setUploading(false); }
   }
 
   function handleClearPhoto() {
+    if (uploading) return;
+    setSelectedProductId('');
+    setSelectedSidingId('');
+    setResults([]);
+    setActiveResultIndex(0);
     setPreview(null);
     setOriginalImagePath('');
     setOriginalImageUrl('');
@@ -147,8 +189,8 @@ export default function VisualizePage() {
   }
 
   async function handleVisualize() {
-    if (!selectedProductId || !originalImagePath) {
-      toast.error('Please select a product and upload a photo');
+    if (!ready || !originalImagePath) {
+      toast.error(combo ? 'Please select a roof product, a siding product, and upload a photo' : 'Please select a product and upload a photo');
       return;
     }
 
@@ -161,10 +203,13 @@ export default function VisualizePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           productId: selectedProductId,
+          sidingProductId: combo ? selectedSidingId : null,
           originalImagePath,
           customerName: customerName || null,
           customerAddress: customerAddress || null,
-          enhance,
+          category,
+          perspective: exteriorOnly ? 'exterior' : perspective,
+          enhance: exteriorOnly && enhance,
         }),
       });
 
@@ -175,10 +220,12 @@ export default function VisualizePage() {
 
       const data = await res.json();
       const product = products.find((p) => p.id === selectedProductId)!;
+      const sidingProduct = combo ? products.find((p) => p.id === selectedSidingId) : undefined;
       const newResult: VisualizationResult = {
         id: data.id,
         resultUrl: data.resultUrl,
         product,
+        sidingProduct,
         processingTimeMs: data.processingTimeMs,
       };
 
@@ -197,6 +244,7 @@ export default function VisualizePage() {
 
   function handleTryAnother() {
     setSelectedProductId('');
+    setSelectedSidingId('');
     setStep('configure');
   }
 
@@ -205,8 +253,12 @@ export default function VisualizePage() {
     setOriginalImagePath('');
     setOriginalImageUrl('');
     setSelectedProductId('');
+    setSelectedSidingId('');
     setCustomerName('');
     setCustomerAddress('');
+    setMode(VISUALIZE_MODES[0]?.value ?? 'roofing');
+    setPerspective('exterior');
+    setEnhance(false);
     setResults([]);
     setActiveResultIndex(0);
     setStep('upload');
@@ -214,23 +266,35 @@ export default function VisualizePage() {
 
   async function handleDownload() {
     if (!activeResult) return;
-    const response = await fetch(activeResult.resultUrl);
-    const blob = await response.blob();
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `roof-visualization-${activeResult.id}.png`;
-    a.click();
-    window.URL.revokeObjectURL(url);
+    try {
+      let response = await fetch(activeResult.resultUrl);
+      if (!response.ok) {
+        // A presentation may outlive its signed URL. Renew through tenant-scoped
+        // storage access instead of downloading the expired-link error as a PNG.
+        const { data: visualization, error } = await supabase.from('visualizations').select('result_image_path').eq('id', activeResult.id).single();
+        if (error || !visualization?.result_image_path) throw new Error('This preview is unavailable. Reopen it from Saved previews.');
+        const signed = await supabase.storage.from('visualizations').createSignedUrl(visualization.result_image_path, 3600);
+        if (signed.error || !signed.data?.signedUrl) throw new Error('Could not refresh the download link. Please try again.');
+        response = await fetch(signed.data.signedUrl);
+      }
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error('Could not download the image. Please try again.');
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `exterior-visualization-${activeResult.id}.png`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not download this preview. Check your connection and try again.'); }
   }
 
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">Roof Visualization</h1>
+        <h1 className="text-2xl font-bold">Home Visualization</h1>
         <p className="text-brand-brown/50">
           {step === 'upload' && 'Upload a photo of the house to get started'}
-          {step === 'configure' && 'Select a roofing product to visualize'}
+          {step === 'configure' && 'Select a product to visualize'}
           {step === 'generating' && 'AI is generating your visualization...'}
           {step === 'result' && 'Drag the slider to compare before & after'}
         </p>
@@ -246,7 +310,7 @@ export default function VisualizePage() {
             </p>
           </div>
           <a
-            href={`mailto:${SUPPORT_EMAIL}?subject=Interested%20in%20RoofViz`}
+            href={`mailto:${SUPPORT_EMAIL}?subject=Interested%20in%20ExteriorViz`}
             className="px-4 py-2 bg-brand-orange text-white rounded-lg font-medium text-sm hover:opacity-90 transition-opacity whitespace-nowrap"
           >
             Contact Sales
@@ -271,7 +335,7 @@ export default function VisualizePage() {
           <PhotoUploader
             onUpload={handlePhotoUpload}
             preview={preview}
-            uploading={false}
+            uploading={uploading}
             onClear={handleClearPhoto}
           />
 
@@ -293,14 +357,17 @@ export default function VisualizePage() {
                       className="flex-shrink-0 rounded-lg border-2 border-brand-peach/30 hover:border-brand-orange overflow-hidden transition-colors"
                     >
                       <div className="w-28">
-                        <img
+                        <Image
+                          width={112}
+                          height={64}
+                          unoptimized
                           src={r.resultUrl}
                           alt={`${r.product.name} visualization`}
                           className="w-full h-16 object-cover"
                         />
                         <div className="px-2 py-1 bg-brand-cream">
-                          <p className="text-[11px] font-medium truncate">{r.product.color}</p>
-                          <p className="text-[10px] text-brand-brown/40 truncate">{r.product.brand}</p>
+                          <p className="text-[11px] font-medium truncate">{resultColors(r)}</p>
+                          <p className="text-[10px] text-brand-brown/40 truncate">{r.sidingProduct ? 'Roof + Siding' : r.product.brand}</p>
                         </div>
                       </div>
                     </button>
@@ -312,20 +379,41 @@ export default function VisualizePage() {
 
           <Card>
             <CardContent className="space-y-4 p-6">
+              <div className="space-y-3">
+                <CategorySelector selected={mode} onSelect={(nextMode) => { if (nextMode === mode) return; setMode(nextMode); setSelectedProductId(''); setSelectedSidingId(''); setPerspective('exterior'); }} />
+                <p className="text-sm font-medium text-brand-orange">Selected: {VISUALIZE_MODES.find((option) => option.value === mode)?.label ?? CATEGORY_LABELS[category]}</p>
+              </div>
               {/* Product selection */}
               <div className="space-y-2">
-                <Label className="text-base font-medium">Roofing Product</Label>
-                {products.length === 0 ? (
-                  <p className="text-sm text-amber-600">
-                    No products in catalog yet. Ask your admin to add products.
-                  </p>
+                {productsLoading ? <p className="text-sm text-brand-brown/60">Loading your catalog…</p> : missingCategory ? (
+                  <div className="rounded-xl border border-brand-peach p-4 space-y-2">
+                    <p className="text-sm">Your catalog has no {CATEGORY_LABELS[missingCategory].toLowerCase()} products yet.</p>
+                    {profile?.role === 'owner' || profile?.role === 'admin' ? <Link href="/catalog" className="text-sm font-semibold text-brand-orange hover:underline">Add products to your catalog →</Link> : <p className="text-sm text-brand-brown/60">Ask your company admin to add products.</p>}
+                  </div>
+                ) : combo ? (
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label className="text-base font-medium">Roof product</Label>
+                      <ProductSelector key="combo-roof" category="roofing" label="Roof product" products={categoryProducts} selectedId={selectedProductId} onSelect={setSelectedProductId} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-base font-medium">Siding product</Label>
+                      <ProductSelector key="combo-siding" category="siding" label="Siding product" products={sidingProducts} selectedId={selectedSidingId} onSelect={setSelectedSidingId} />
+                    </div>
+                  </div>
+                ) : exteriorOnly ? (
+                  <>
+                    <Label className="text-base font-medium">{CATEGORY_LABELS[category]} product</Label>
+                    <ProductSelector key={category} category={category} products={categoryProducts} selectedId={selectedProductId} onSelect={setSelectedProductId} />
+                  </>
                 ) : (
-                  <ProductSelector
-                    products={products}
-                    selectedId={selectedProductId}
-                    onSelect={setSelectedProductId}
-                  />
+                  <>
+                    <Label className="text-base font-medium">{CATEGORY_LABELS[category]} product</Label>
+                    <ProductConfigurator key={category} products={categoryProducts} category={category} selectedId={selectedProductId} onSelect={setSelectedProductId} />
+                  </>
                 )}
+                {!exteriorOnly && <fieldset className="pt-3"><legend className="text-sm font-medium">Photo view</legend><div className="flex gap-4 pt-2">{(['exterior', 'interior'] as const).map((view) => <label key={view} className="flex items-center gap-2 text-sm capitalize"><input type="radio" name="perspective" value={view} checked={perspective === view} onChange={() => setPerspective(view)} />{view}</label>)}</div></fieldset>}
+
               </div>
 
               {/* Optional customer info (hidden for demo users) */}
@@ -357,7 +445,7 @@ export default function VisualizePage() {
               )}
 
               {/* Photo enhancement toggle */}
-              <label className="flex items-start gap-3 rounded-lg border border-brand-peach/40 bg-brand-cream/50 px-3 py-3 cursor-pointer">
+              {exteriorOnly && <label className="flex items-start gap-3 rounded-lg border border-brand-peach/40 bg-brand-cream/50 px-3 py-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={enhance}
@@ -368,10 +456,10 @@ export default function VisualizePage() {
                   <span className="block text-sm font-medium text-brand-brown">Enhance photo presentation</span>
                   <span className="block text-xs text-brand-brown/50">
                     Brightens lighting and cleans up the sky and lawn for a marketing-ready shot.
-                    Leave off for an exact like-for-like preview of the customer&apos;s home.
+                    Leave off to preserve the original setting as closely as possible.
                   </span>
                 </span>
-              </label>
+              </label>}
 
               {/* Usage indicator */}
               {usage && (
@@ -387,17 +475,18 @@ export default function VisualizePage() {
                 </div>
               )}
 
+              {usage && !usage.allowed && <Link href="/settings/billing" className="block text-sm font-semibold text-brand-orange hover:underline">View plan and usage options →</Link>}
               {/* Visualize button */}
               <Button
                 size="lg"
                 className="w-full h-14 text-lg"
                 onClick={handleVisualize}
-                disabled={!selectedProductId || (usage !== null && !usage.allowed)}
+                disabled={uploading || generating || !originalImagePath || !ready || (usage !== null && !usage.allowed)}
               >
                 <Sparkles className="mr-2 h-5 w-5" />
                 {usage && !usage.allowed
                   ? (profile?.role === 'demo' ? 'Demo Limit Reached — Contact Sales' : 'Limit Reached — Upgrade Plan')
-                  : 'Visualize New Roof'}
+                  : MODE_ACTION[mode] ?? 'Generate Visualization'}
               </Button>
             </CardContent>
           </Card>
@@ -413,7 +502,7 @@ export default function VisualizePage() {
           </div>
           <h2 className="text-xl font-semibold mb-2">Generating Your Visualization</h2>
           <p className="text-brand-brown/50 text-center max-w-md">
-            Our AI is replacing the roof in your photo. This usually takes 15-25 seconds.
+            Our AI is {MODE_WORK[mode] ?? 'updating the product'} in your photo. This may take up to a minute. Your result will be saved to the gallery.
           </p>
         </div>
       )}
@@ -424,6 +513,8 @@ export default function VisualizePage() {
           {/* Current product label */}
           <div className="flex items-center gap-3 px-1">
             <ProductSwatch
+              category={activeResult.product.category}
+              hex={productSwatchHex(activeResult.product)}
               brand={activeResult.product.brand}
               line={extractLine(activeResult.product)}
               color={activeResult.product.color}
@@ -434,6 +525,24 @@ export default function VisualizePage() {
               <p className="font-semibold text-brand-brown">{activeResult.product.name}</p>
               <p className="text-sm text-brand-brown/50">{activeResult.product.color}</p>
             </div>
+            {activeResult.sidingProduct && (
+              <>
+                <span className="text-brand-brown/40" aria-hidden="true">+</span>
+                <ProductSwatch
+                  category="siding"
+                  hex={productSwatchHex(activeResult.sidingProduct)}
+                  brand={activeResult.sidingProduct.brand}
+                  line={activeResult.sidingProduct.line || ''}
+                  color={activeResult.sidingProduct.color}
+                  swatchUrl={activeResult.sidingProduct.swatch_url}
+                  className="h-10 w-10 rounded-lg border shadow-sm flex-shrink-0"
+                />
+                <div>
+                  <p className="font-semibold text-brand-brown">{activeResult.sidingProduct.name}</p>
+                  <p className="text-sm text-brand-brown/50">{activeResult.sidingProduct.color}</p>
+                </div>
+              </>
+            )}
           </div>
 
           <BeforeAfterSlider
@@ -465,13 +574,15 @@ export default function VisualizePage() {
                     }`}
                   >
                     <ProductSwatch
+                      category={r.product.category}
+                      hex={productSwatchHex(r.product)}
                       brand={r.product.brand}
                       line={extractLine(r.product)}
                       color={r.product.color}
                       swatchUrl={r.product.swatch_url}
                       className="h-4 w-4 rounded-sm flex-shrink-0"
                     />
-                    {r.product.color}
+                    {resultColors(r)}
                   </button>
                 ))}
               </div>
@@ -487,6 +598,7 @@ export default function VisualizePage() {
             </div>
           )}
 
+          <p className="text-xs text-brand-brown/60">AI-generated concept. Colors, proportions, and details may vary. Confirm specifications with your contractor before ordering.</p>
           {/* Action buttons */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Button variant="outline" onClick={handleTryAnother} className="h-12">
