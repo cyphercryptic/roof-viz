@@ -1,5 +1,17 @@
 # ExteriorViz — Handoff Log
 
+## Last session (2026-11-12, Codex for Connor — credential rotation)
+
+Replaced Roof API credentials at Connor's request and rebuilt the existing app deployments. **Gateway retirement is verified; legacy JWT signing-secret revocation remains pending Auth Signing Keys permission.** See [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md) for key IDs, consumers, verification evidence and exact continuation steps.
+
+- New publishable/application-secret keys are stored in Doppler `roofviz/dev` and `roofviz/prd`, and verified in Vercel across all three environments. A separate secret key is saved in the dedicated n8n Roof monitor credential; the workflow graph was unchanged.
+- Original Roof scripts no longer have embedded-key fallbacks (`main` commit `3f6d052`, pushed). Its ignored local Supabase overrides were removed in favor of Doppler.
+- Original Roof production `dpl_8SAvCnKZqfzHc5MNSN4k2otz6CfH` and unified preview `dpl_CUBq21rLyKeVLT4qwkBG5ArGXLB3` are Ready with replacement keys. Both public/login routes returned 200, unauthenticated usage returned 401, and login bundles contain the new publishable key. No unified production cutover occurred.
+- Legacy API keys report disabled. After propagation, the exposed key returned **401** through REST, Auth with a replacement public key, and Storage; replacement access returned **200**. New-key storage upload, signed download, byte comparison and cleanup passed. Anonymous profile access returned zero rows.
+- Supabase's current incident procedure also requires revoking the legacy signing secret. Signing-key reads returned 403 (`auth_signing_keys_read` missing); Connor was asked to add Auth Signing Keys: Read-write to the Roof-only management token in Doppler. Do not ask for rotation approval again.
+- No confirmed `connor@bar9.ai` Auth user was available for the optional login check. No test user, email, paid render, charge, schema migration or Window migration was created/performed. No historical access-log review or full browser QA was done.
+- Preserved the three pre-existing landing-page edits. Original source credential guard and script syntax checks passed; the earlier fresh 68 Node tests, four fixture suites, ESLint and TypeScript evidence remains unchanged.
+
 ## Last session (2026-11-12, Codex for Connor)
 
 Investigated the Supabase credential incident at Connor's request. **Rotation is not complete:** the historical exposed Roof service-role key was accepted by a read-only request (HTTP 200). Supabase management access is required to create replacements and disable legacy API keys; no management token or connected Supabase management tool was available, and the browser access host was unavailable. Connor was asked to supply a short-lived, Roof-only management token through Doppler, not chat.

@@ -1,50 +1,50 @@
 # ExteriorViz — Handoff
 
-**Status:** Replacement Roof API keys are deployed and exposed-key rejection is verified. Legacy JWT signing-secret revocation awaits additional management permission; manual schema changes and live-service verification remain launch gates.
-**Last session:** 2026-11-12 — Codex for Connor
+**Status:** Product refocused on **roofing + siding** (windows/doors hidden, not deleted), with a combined Roof + Siding render, a verified 222-product siding catalog, and the image model moved to `gemini-3.1-flash-image` on `@google/genai`. All offline/DB tests pass; nothing is cut over. Launch gates unchanged: legacy JWT signing-secret revocation, manual SQL 019–**024**, email, live Stripe, real-browser QA.
+**Last session:** 2026-12-07 — Claude Code for Connor
 **Preview:** https://roof-viz-git-integration-unified-viz-cyphercryptics-projects.vercel.app · **Repo:** https://github.com/cyphercryptic/roof-viz · **History:** [HANDOFF_LOG.md](HANDOFF_LOG.md)
-**Branch:** `integration/unified-viz` · **Latest application commit:** `370df61` (after integration `fd5d2d0`). Original production/main and Window data have not been cut over.
+**Branch:** `integration/unified-viz` · **Latest application commit:** `4003809`. Original production/main and Window data have not been cut over.
 
 ## Start here (next session)
-1. Finish [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md): replacement keys are deployed and legacy API keys are disabled with rejection verified. Complete legacy JWT signing-secret revocation after Connor adds Auth Signing Keys: Read-write to the Roof-only token. Do not re-enable the exposed keys or print credentials.
-2. Fetch the RoofViz repo and work on `integration/unified-viz`. Check local changes and remote drift before editing; the original `main` checkout is not the unified app. Read this handoff and [CODE-REVIEW.md](CODE-REVIEW.md).
-3. Follow [UNIFIED-CUTOVER.md](UNIFIED-CUTOVER.md): confirm backups/current state, then coordinate manual SQL Editor application of 019–023 and a compatible frontend. The preview shares the Roof backend; do not treat it as an isolated test database.
-4. Verify auth redirects/delivery, controlled account and browser flows, billing and image fidelity after setup. Keep PAYG disabled until its hourly worker, heartbeat and Stripe meter are verified. Plan Window account/history mapping before moving existing users.
+1. **Supabase management token is dead.** `SUPABASE_ACCESS_TOKEN` in Doppler `roofviz/dev` now returns 401 "Invalid access token" (was 403 in November). Connor needs to create a new Roof-only token **with Auth Signing Keys: Read-write** and save it there; then finish [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md) (legacy JWT signing-secret revocation). Do not re-enable exposed keys.
+2. Follow [UNIFIED-CUTOVER.md](UNIFIED-CUTOVER.md): backup, then manual SQL Editor application of **019–024** with the frontend. 024 is required by the unified gallery/share/proposal/analytics queries (`products!product_id`, `secondary_product_id`) and makes the old Roof frontend's `products(*)` embeds ambiguous.
+3. After the schema is live: controlled-account browser QA of Roofing / Siding / Roof + Siding (catalog import, render, gallery, share, PDF). Budget a few cents per render; the Gemini account is **prepaid** (see Gotchas).
+4. Decide the final name/domain (unblocks email sender + `NEXT_PUBLIC_SITE_URL`), then email and live Stripe.
 
 ## Open items
-- [ ] Finish legacy JWT signing-secret revocation and review access logs. Replacement API keys, consumer updates, deployment rebuilds and old-key rejection/new-key access are verified; signing-key access is currently blocked by token scope.
-- [ ] Obtain a recoverable database/object backup, repeat live inventory, and manually apply migrations 019–023 in order during a coordinated cutover. Live schema, RLS and Supabase Storage/PostgREST behavior remain unverified after these changes.
-- [ ] Verify the preview/production Supabase Auth allowlist and actual signup, confirmation, onboarding, password recovery and invitation flows with controlled accounts.
-- [ ] Configure application email (`RESEND_API_KEY`, verified `EMAIL_FROM`) and verify client delivery. Test Supabase Auth email separately; it uses a different delivery path.
-- [ ] Configure live Stripe resources/secrets intentionally and test checkout, webhook delivery, cancellation/renewal and entitlement changes. Inspected dev/prd credentials are test mode; no live charges were made.
-- [ ] Before enabling PAYG, verify an existing hourly-or-more-frequent scheduler, protected worker, heartbeat, meter mapping, sandbox delivery and reconciliation. The daily Vercel cron alone is insufficient; fixed plans do not require the worker.
-- [ ] Migrate Window users, tenant membership, products, history, objects and subscription mappings with explicit identity mapping and count/checksum reconciliation. None of that data has moved.
-- [ ] Perform real desktop/mobile/keyboard browser QA, authenticated cross-tenant checks and staged provider-fidelity tests across all four categories and relevant perspectives. Offline mocks/HTTP checks do not prove these flows; no paid model calls were made.
-- [ ] Exercise independent concurrent clients for quota, invitation and billing races. PGlite executes real SQL but serializes its connections.
-- [ ] Resolve remaining lower-priority catalog consistency risk: simultaneous identical imports can duplicate products without a database uniqueness constraint.
-- [ ] If international PDF text is required, embed a Unicode font; current Latin-font export safely substitutes unsupported characters. Confirm whether clients need additional manufacturer-option controls; the form exposes only part of the optional attribute model.
-- [ ] Minor UI polish: mobile landing-menu Escape dismissal should restore focus to its trigger; complete this during keyboard QA.
-- [ ] Choose final branding/custom URL when desired (working name ExteriorViz; Vercel hostname is sufficient for preview), promote only after launch gates pass, and recheck the branch alias after future pushes.
+- [ ] New Supabase management token (Auth Signing Keys: Read-write), then legacy JWT signing-secret revocation and access-log review.
+- [ ] Backup, live inventory, manual SQL 019–024 in order during a coordinated cutover. Live schema/RLS/Storage/PostgREST behavior unverified.
+- [ ] Real-browser QA of the new siding flows (none of the logged-in screens were exercised in a browser this session — they need 019–024 applied). Includes the Roof + Siding picker, siding catalog tab/manual form, two-product gallery/share/PDF labels.
+- [ ] Known render behaviors (field test 2026-12-07, `gemini-3.1-flash-image`): Dutch lap still renders like plain lap; one siding render added small windows to a garage door. House numbers and invented fixtures were fixed by prompt. Re-test with real customer photos and consider a swatch image per siding line.
+- [ ] Verify the preview/production Supabase Auth allowlist and signup/confirmation/onboarding/recovery/invite flows with controlled accounts.
+- [ ] Configure application email (`RESEND_API_KEY`, verified `EMAIL_FROM`); production has neither. Supabase Auth email is separate (default SMTP ≈2/hr).
+- [ ] Configure live Stripe resources/secrets (production still `sk_test_…`) and test checkout/webhook/cancellation/entitlements.
+- [ ] PAYG stays disabled until the hourly worker, heartbeat and meter are verified.
+- [ ] Window user migration: likely unnecessary now (windows/doors hidden; Connor said in Nov there are no contractor customers). Confirm the 2 Window tenants are test accounts before dropping this item.
+- [ ] Concurrency checks (quota/invite/billing races), duplicate-import uniqueness, Unicode PDF font — unchanged from before.
+- [ ] Choose final branding/custom URL; promote only after launch gates pass.
 
-## Last session (2026-11-12, credential rotation)
+## Last session (2026-12-07, Claude Code for Connor)
 
-Replaced Roof API credentials at Connor's request and rebuilt the existing app deployments. **Gateway retirement is verified; legacy JWT signing-secret revocation remains pending Auth Signing Keys permission.** See [CREDENTIAL-ROTATION.md](CREDENTIAL-ROTATION.md) for key IDs, consumers, verification evidence and exact continuation steps.
+Reopened the project; Connor decided the best product is **roofing + siding** (contractors sell them as a pair; whole-house before/after reads better than windows).
 
-- New publishable/application-secret keys are stored in Doppler `roofviz/dev` and `roofviz/prd`, and verified in Vercel across all three environments. A separate secret key is saved in the dedicated n8n Roof monitor credential; the workflow graph was unchanged.
-- Original Roof scripts no longer have embedded-key fallbacks (`main` commit `3f6d052`, pushed). Its ignored local Supabase overrides were removed in favor of Doppler.
-- Original Roof production `dpl_8SAvCnKZqfzHc5MNSN4k2otz6CfH` and unified preview `dpl_CUBq21rLyKeVLT4qwkBG5ArGXLB3` are Ready with replacement keys. Both public/login routes returned 200, unauthenticated usage returned 401, and login bundles contain the new publishable key. No unified production cutover occurred.
-- Legacy API keys report disabled. After propagation, the exposed key returned **401** through REST, Auth with a replacement public key, and Storage; replacement access returned **200**. New-key storage upload, signed download, byte comparison and cleanup passed. Anonymous profile access returned zero rows.
-- Supabase's current incident procedure also requires revoking the legacy signing secret. Signing-key reads returned 403 (`auth_signing_keys_read` missing); Connor was asked to add Auth Signing Keys: Read-write to the Roof-only management token in Doppler. Do not ask for rotation approval again.
-- No confirmed `connor@bar9.ai` Auth user was available for the optional login check. No test user, email, paid render, charge, schema migration or Window migration was created/performed. No historical access-log review or full browser QA was done.
-- Preserved the three pre-existing landing-page edits. Original source credential guard and script syntax checks passed; the earlier fresh 68 Node tests, four fixture suites, ESLint and TypeScript evidence remains unchanged.
+- **Siding test first:** 8 renders on the existing example photo, then 5 more through the real app code. `gemini-3.1-flash-image` kept brick/trim/pergola/garage intact; Pro (`gemini-3-pro-image`) was not visibly better at ~4× cost; `gemini-2.5-flash-image` re-cropped the frame. Prompt fixes stopped erased house numbers and invented light fixtures.
+- **Gemini billing:** the shared key (used by RoofViz dev/prd and WindowViz) returned **402 "prepayment credits are depleted"** — Google switched the account to prepay-only. Connor added $20 prepaid credit; generation works again on all Viz apps. Test spend ≈ $1.
+- **Built (commit `4003809`):** `siding` category + `src/lib/siding-products.ts` (manufacturer-verified colors with sources); Roof + Siding renders (`sidingProductId` → `visualizations.secondary_product_id`, one generation/usage); `ENABLED_CATEGORIES = ['roofing','siding']` hides windows/doors everywhere (route refuses them); migration `024_siding_and_roof_siding.sql`; `@google/genai` with one model; disambiguated `products!product_id` embeds; landing examples `siding-after.png` / `roof-siding-after.png` (renders of the existing example house); all public/email/legal copy.
+- Also committed the pre-existing landing pricing + mobile-menu Escape work (`682834b`).
+- The worktree now has its **own `node_modules`** (the symlink into `~/Roof Viz/app` was removed so installing `@google/genai` couldn't alter the old app). The symlink target was untouched.
+- **Verified:** typecheck, lint, `npm test` (68 tests + 4 fixture suites), PGlite DB suite 37/37 (4 new 024 checks), production build (dev config), local `next start`: public routes 200, `/visualize` 307, `/api/billing/usage` 401, landing screenshot reviewed. **Not verified:** any logged-in screen in a browser, migration 024 on the real database, real customer photos.
 
 ## Gotchas (durable)
+- **Gemini is prepaid.** The Google billing account behind `GEMINI_API_KEY` (key ends `…Jubw`, project "Default Gemini Project") requires prepaid credit; at $0 every render fails with 402 on every Viz app. Top up / auto-reload at aistudio.google.com/billing. The app treats 402 as permanent (no retries).
+- Image model: `gemini-3.1-flash-image` via `@google/genai` for every category; override with `GEMINI_IMAGE_MODEL`. `GEMINI_ROOF_MODEL` / `GEMINI_OPENING_MODEL` are no longer read.
+- Re-enabling windows/doors = add them to `ENABLED_CATEGORIES` in `src/types/index.ts` (UI, catalog, seeding and the route all follow it). Their example images remain in `public/examples`.
 - Roof is the canonical backend: `gqqvxzxzuaevsuwazaqx`. Window remains separate: `gpvpfesbdcnhsyylvwtp`. Do not replay Window's historical SQL into Roof; the additive unified migrations preserve roofing fields.
 - Apply SQL manually in Supabase SQL Editor. Never run CLI migrations or `supabase db push`. Migrations 020–023 change permissions/contracts shared with the old Roof app; rolling back only the frontend may be incompatible.
 - Secrets belong in Doppler (`roofviz` dev/prd) with existing Vercel synchronization. Never copy values into code, docs or Git. Do not access unrelated family projects.
 - `PAYG_METERING_ENABLED` and `PAYG_RETRY_SCHEDULE_CONFIRMED` remain off until verified. A stale worker heartbeat fails closed; do not hide errors by bypassing the gate or blindly replay ambiguous billing events.
 - The existing Vercel project is `roof-viz`; pushing this feature branch creates a protected preview, not a new isolated backend or production cutover. Use `vercel curl` for protected HTTP checks; keep deployment protection enabled.
-- Local dependencies may be symlinked in a worktree; use webpack for local dev/build. On a fresh machine, install from the existing lockfile. Read installed Next.js 16 docs before code changes; current error boundaries use `retry`.
+- This worktree has its own `node_modules` (no longer symlinked to `~/Roof Viz/app`); use webpack for local dev/build. On a fresh machine, install from the existing lockfile. Read installed Next.js 16 docs before code changes; current error boundaries use `retry`.
 - The 503 catalog variants are choices available to import, not prepopulated tenant products. Each generation changes one category; a simultaneous whole-house makeover is not implemented.
 
 - Missing migration 022 deliberately makes rate-limited routes return 503. Do not weaken the guard to make an unconfigured preview appear functional.
